@@ -8,6 +8,7 @@ public struct SystemSnapshot: Sendable {
     public let fan: FanSpeedSnapshot
     public let thermalState: ProcessInfo.ThermalState
     public let updatedAt: Date
+    public internal(set) var hardware = HardwareSnapshot()
 
     public static var placeholder: SystemSnapshot {
         SystemSnapshot(
@@ -68,7 +69,12 @@ public struct SystemSnapshot: Sendable {
             "核心温度: \(temperatureText)",
             "风扇转速: \(fan.displayText)",
             "热状态: \(thermalStateText)",
-            "更新时间: \(updatedAt.fullTimeText)"
+            "CPU 用户/系统: \(hardware.cpu.map { "\($0.user.percentText) / \($0.system.percentText)" } ?? "—") · \(hardware.cores.count) 个核心",
+            "GPU: \(hardware.gpu?.percentText ?? "—") · \(hardware.gpuTemperature.map{String(format:"%.1f°C",$0)} ?? "—")",
+            "功耗 CPU / GPU / 系统: \([hardware.cpuWatts, hardware.gpuWatts, hardware.systemWatts].map{$0.map{String(format:"%.2f W",$0)} ?? "—"}.joined(separator:" / "))",
+            "磁盘读取/写入: \(hardware.read?.bytesPerSecondText ?? "—") / \(hardware.write?.bytesPerSecondText ?? "—") · \(hardware.disks.count) 块，卷 \(hardware.volumes.count) 个",
+            "阻止休眠: \(hardware.sleepBlockers.count) · 电池: \(hardware.battery?.percent?.percentText ?? "—")",
+            "更新时间: \(updatedAt.fullTimeText)",
         ].joined(separator: "\n")
     }
 }

@@ -2,39 +2,40 @@ import Darwin
 import Foundation
 
 final class MemorySampler: @unchecked Sendable {
-    private let shell: Shell
-    private var previousSwapouts: Double?
-    private var previousSampleDate: Date?
+    private var previous: (UInt64, Double)?
+    private(set) var valid = false
+    private(set) var swapValid = false
 
-    init(shell: Shell) {
-        self.shell = shell
-    }
-
-    func sample(at date: Date = Date()) -> MemorySnapshot {
-        let output = shell.run("/usr/bin/vm_stat", [])
-        let pageSize = VMStatParser.pageSize(from: output) ?? Double(getpagesize())
-        let pages = VMStatParser.pages(from: output)
-
-        let freePages = pages["Pages free"] ?? 0
-        let speculativePages = pages["Pages speculative"] ?? 0
-        let inactivePages = pages["Pages inactive"] ?? 0
-        let wiredPages = pages["Pages wired down"] ?? 0
-        let compressedPages = pages["Pages occupied by compressor"] ?? pages["Pages compressed"] ?? 0
-        let purgeablePages = pages["Pages purgeable"] ?? 0
-        let activePages = pages["Pages active"] ?? 0
-        let swapouts = pages["Swapouts"] ?? 0
-
-        let totalGB = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
-        let freeGB = Double(freePages + speculativePages + purgeablePages) * pageSize / 1_073_741_824
-        let inactiveGB = Double(inactivePages) * pageSize / 1_073_741_824
-        let wiredGB = Double(wiredPages) * pageSize / 1_073_741_824
-        let compressedGB = Double(compressedPages) * pageSize / 1_073_741_824
-        let activeGB = Double(activePages) * pageSize / 1_073_741_824
-        let availableGB = min(totalGB, max(0, freeGB + inactiveGB * 0.65))
-        let usedGB = min(totalGB, max(0, totalGB - availableGB))
-        let usedPercent = totalGB > 0 ? usedGB / totalGB * 100 : 0
-        let swapUsedGB = readSwapUsedGB()
-        let swapOutsPerSecond = calculateSwapOutRate(currentSwapouts: swapouts, date: date)
+    func sample(at time: Double, reset: Bool) -> MemorySnapshot {
+        var vm = vm_statistics64()
+        var count = mach_msg_type_number_t(MemoryLayout.size(ofValue: vm) / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &vm) { ptr in
+            ptr.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
+            }
+        }
+        valid = result == KERN_SUCCESS
+        guard valid else {
+            previous = nil
+            return .empty
+        }
+        let factor = Double(getpagesize()) / 1_073_741_824
+        let totalGB = Machine.physicalMemory
+        let freeGB = (Double(vm.free_count) + Double(vm.purgeable_count)) * factor
+        let inactiveGB = Double(vm.inactive_count) * factor
+        let wiredGB = Double(vm.wire_count) * factor
+        let compressedGB = Double(vm.compressor_page_count) * factor
+        let activeGB = Double(vm.active_count) * factor
+        let availableGB = min(totalGB, freeGB + inactiveGB * 0.65)
+        let usedGB = totalGB - availableGB
+        let usedPercent = usedGB / totalGB * 100
+        var swap = xsw_usage()
+        var bytes = MemoryLayout.size(ofValue: swap)
+        swapValid = sysctlbyname("vm.swapusage", &swap, &bytes, nil, 0) == 0
+        let swapUsedGB = Double(swap.xsu_used) / 1_073_741_824
+        let swapOutsPerSecond =
+            HardwareReader.rate(vm.swapouts, reset ? nil : previous?.0, previous.map { time - $0.1 }) ?? 0
+        previous = (vm.swapouts, time)
 
         let pressure = MemoryPressureCalculator.calculate(
             totalGB: totalGB,
@@ -57,26 +58,4 @@ final class MemorySampler: @unchecked Sendable {
         )
     }
 
-    private func readSwapUsedGB() -> Double {
-        let output = shell.run("/usr/sbin/sysctl", ["vm.swapusage"])
-        return SwapUsageParser.usedGB(from: output) ?? 0
-    }
-
-    private func calculateSwapOutRate(currentSwapouts: Double, date: Date) -> Double {
-        defer {
-            previousSwapouts = currentSwapouts
-            previousSampleDate = date
-        }
-
-        guard let previousSwapouts,
-              let previousSampleDate
-        else {
-            return 0
-        }
-
-        let elapsed = date.timeIntervalSince(previousSampleDate)
-        guard elapsed > 0 else { return 0 }
-
-        return max(0, currentSwapouts - previousSwapouts) / elapsed
-    }
 }

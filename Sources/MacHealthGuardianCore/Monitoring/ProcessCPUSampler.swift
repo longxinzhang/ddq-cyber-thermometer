@@ -6,6 +6,9 @@ struct ProcessCPUReading: Sendable {
     let startedAt: UInt64
     let userTicks: UInt64
     let systemTicks: UInt64
+    var footprint: UInt64 = 0
+    var read: UInt64 = 0
+    var write: UInt64 = 0
 }
 
 public struct ProcessCPUSample: Sendable {
@@ -18,14 +21,15 @@ public struct ProcessCPUSample: Sendable {
 
         return processes.compactMap { pid, current -> ProcessCPUUsage? in
             guard let earlier = previous.processes[pid],
-                  current.startedAt == earlier.startedAt,
-                  current.userTicks >= earlier.userTicks,
-                  current.systemTicks >= earlier.systemTicks
+                current.startedAt == earlier.startedAt,
+                current.userTicks >= earlier.userTicks,
+                current.systemTicks >= earlier.systemTicks
             else {
                 return nil
             }
 
-            let cpuTime = Double(current.userTicks - earlier.userTicks)
+            let cpuTime =
+                Double(current.userTicks - earlier.userTicks)
                 + Double(current.systemTicks - earlier.systemTicks)
             // Match Activity Monitor: a fully occupied logical core is 100%.
             return ProcessCPUUsage(pid: pid, name: current.name, cpuUsage: cpuTime / elapsed * 100)
@@ -42,7 +46,7 @@ public struct ProcessCPUSample: Sendable {
 public struct ProcessCPUSampler: Sendable {
     public init() {}
 
-    public func sample() throws -> ProcessCPUSample {
+    public func sample(reusing previous: ProcessCPUSample? = nil) throws -> ProcessCPUSample {
         let estimatedCount = proc_listallpids(nil, 0)
         guard estimatedCount > 0 else { throw ProcessCPUReadError.unavailable }
 
@@ -53,6 +57,7 @@ public struct ProcessCPUSampler: Sendable {
         guard count > 0 else { throw ProcessCPUReadError.unavailable }
 
         var processes: [Int32: ProcessCPUReading] = [:]
+        processes.reserveCapacity(Int(count))
         for pid in pids.prefix(min(Int(count), pids.count)) where pid >= 0 {
             var usage = rusage_info_v2()
             let result = withUnsafeMutablePointer(to: &usage) { pointer in
@@ -62,11 +67,20 @@ public struct ProcessCPUSampler: Sendable {
             }
             guard result == 0, usage.ri_proc_exit_abstime == 0 else { continue }
 
+            // An exited process can hand its PID to a new one between scans.
+            let name: String
+            if let old = previous?.processes[pid], old.startedAt == usage.ri_proc_start_abstime {
+                name = old.name
+            } else {
+                name = processName(for: pid)
+            }
             processes[pid] = ProcessCPUReading(
-                name: processName(for: pid),
+                name: name,
                 startedAt: usage.ri_proc_start_abstime,
                 userTicks: usage.ri_user_time,
-                systemTicks: usage.ri_system_time
+                systemTicks: usage.ri_system_time,
+                footprint: usage.ri_phys_footprint, read: usage.ri_diskio_bytesread,
+                write: usage.ri_diskio_byteswritten
             )
         }
         guard !processes.isEmpty else { throw ProcessCPUReadError.unavailable }

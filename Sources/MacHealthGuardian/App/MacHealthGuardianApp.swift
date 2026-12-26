@@ -11,14 +11,16 @@ struct MacHealthGuardianApp: App {
         let arguments = CommandLine.arguments
 
         if arguments.contains("--help") {
-            print("""
-            DDQ's Cyber Thermometer / 动动枪赛博体温计
+            print(
+                """
+                DDQ's Cyber Thermometer / 动动枪赛博体温计
 
-            Usage:
-              MacHealthGuardian             Launch menu bar thermometer
-              MacHealthGuardian --sample    Print one compact metrics sample
-              MacHealthGuardian --top-cpu   Print the three busiest CPU processes
-            """)
+                Usage:
+                  MacHealthGuardian             Launch menu bar thermometer
+                  MacHealthGuardian --overview  Open the compact overview on launch
+                  MacHealthGuardian --sample    Print one compact metrics sample
+                  MacHealthGuardian --top-cpu   Print the three busiest CPU processes
+                """)
             Darwin.exit(0)
         }
 

@@ -1,14 +1,15 @@
 import Foundation
 
 final class QuickLinkSettings {
-    static let slotCount = 3
+    // Keep compatibility with the old three optional slots, including empty slots.
+    private static let slotCount = 3
 
     private let defaults: UserDefaults
     private let key = "quickLinks"
     private let defaultLinks: [QuickLink?] = [
         QuickLink(title: "雪鸡号池用量", urlString: "https://ddq.stats.trytrythisai.com/"),
         nil,
-        nil
+        nil,
     ]
 
     init(defaults: UserDefaults = .standard) {
@@ -18,7 +19,7 @@ final class QuickLinkSettings {
     var links: [QuickLink?] {
         get {
             guard let data = defaults.data(forKey: key),
-                  let stored = try? JSONDecoder().decode([QuickLink?].self, from: data)
+                let stored = try? JSONDecoder().decode([QuickLink?].self, from: data)
             else {
                 return defaultLinks
             }
@@ -33,20 +34,20 @@ final class QuickLinkSettings {
     }
 
     func link(at index: Int) -> QuickLink? {
-        guard Self.slotRange.contains(index) else { return nil }
-        return links[index]
+        let slots = links
+        guard slots.indices.contains(index) else { return nil }
+        return slots[index]
     }
 
     func setLink(_ link: QuickLink?, at index: Int) {
-        guard Self.slotRange.contains(index) else { return }
-
         var current = links
+        guard current.indices.contains(index) else { return }
         current[index] = normalizedLink(link)
         links = current
     }
 
     private func normalizedSlots(_ slots: [QuickLink?]) -> [QuickLink?] {
-        var result = Array(slots.prefix(Self.slotCount)).map(normalizedLink)
+        var result = slots.map(normalizedLink)
 
         while result.count < Self.slotCount {
             result.append(nil)
@@ -60,7 +61,28 @@ final class QuickLinkSettings {
         return QuickLink(title: link.title, rawURLString: link.urlString)
     }
 
-    private static var slotRange: Range<Int> {
-        0..<slotCount
+    var entries: [QuickLink] { links.compactMap { $0 } }
+    func save(_ link: QuickLink, at index: Int? = nil) {
+        guard let safe = normalizedLink(link) else { return }
+        var list = entries
+        if let index {
+            guard list.indices.contains(index) else { return }
+            list[index] = safe
+        } else {
+            list.append(safe)
+        }
+        links = list.map { Optional($0) }
+    }
+    func delete(at index: Int) {
+        var list = entries
+        guard list.indices.contains(index) else { return }
+        list.remove(at: index)
+        links = list.map { Optional($0) }
+    }
+    func move(_ index: Int, by distance: Int) {
+        var list = entries
+        guard list.indices.contains(index), list.indices.contains(index + distance) else { return }
+        list.insert(list.remove(at: index), at: index + distance)
+        links = list.map { Optional($0) }
     }
 }

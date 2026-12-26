@@ -1,216 +1,175 @@
 import AppKit
+import SwiftUI
 import MacHealthGuardianCore
 
+@MainActor
 final class StatusImageRenderer {
-    private let height: CGFloat = 22
-    private let temperatureFont = NSFont.monospacedDigitSystemFont(ofSize: 13.2, weight: .semibold)
-    private let networkFont = NSFont.monospacedDigitSystemFont(ofSize: 8.8, weight: .semibold)
-    private let defaultMetrics: [MenuBarDisplayMetric] = [.memoryPressure, .memoryUsage, .cpuUsage]
+    private var glyphs: [LoadLevel: NSImage] = [:]
+    private var widths: [Meter: CGFloat] = [:]
+    private var tintCache: [String: NSImage] = [:]
+    private var lastAppearance: NSAppearance.Name?
+    private var lastContent = ""
+    private var lastProfile: MonitorSettings?
+    private var lastLevel = LoadLevel.normal
 
-    var placeholderSize: NSSize {
-        NSSize(width: 43, height: height)
-    }
-
-    func image(
-        for snapshot: SystemSnapshot,
-        displayMetrics: [MenuBarDisplayMetric],
-        appearance: NSAppearance
-    ) -> NSImage {
-        let metrics = normalizedMetrics(displayMetrics)
-        let image = NSImage(size: imageSize(for: snapshot, displayMetrics: metrics))
-        image.lockFocus()
-
-        appearance.performAsCurrentDrawingAppearance {
-            draw(snapshot, displayMetrics: metrics, size: image.size)
+    func apply(to button: NSStatusBarButton, model: MonitorModel, maximum: CGFloat) {
+        let settings = model.preferences
+        let p = model.point, level = model.level
+        if let previous = lastProfile, previous.style != settings.style, !WindowMotion.reduced {
+            button.wantsLayer = true
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = 0.16
+            button.layer?.add(fade, forKey: "bar-mode")
         }
-
-        image.unlockFocus()
-        image.isTemplate = false
-        return image
-    }
-
-    private func imageSize(for snapshot: SystemSnapshot, displayMetrics: [MenuBarDisplayMetric]) -> NSSize {
-        let temperatureAttributes: [NSAttributedString.Key: Any] = [.font: temperatureFont]
-        let networkAttributes: [NSAttributedString.Key: Any] = [.font: networkFont]
-        let temperatureWidth = ceil(snapshot.temperatureShortText.size(withAttributes: temperatureAttributes).width)
-        let networkWidth = ceil("↓99.9MB".size(withAttributes: networkAttributes).width)
-        let textX = textStartX(metricCount: displayMetrics.count)
-        return NSSize(width: max(38, textX + temperatureWidth + 4 + networkWidth + 1), height: height)
-    }
-
-    private func draw(_ snapshot: SystemSnapshot, displayMetrics: [MenuBarDisplayMetric], size: NSSize) {
-        NSColor.clear.setFill()
-        NSRect(origin: .zero, size: size).fill()
-
-        drawMetricBars(
-            displayMetrics,
-            snapshot: snapshot,
-            x: 1,
-            y: 4
-        )
-        let networkX = drawTemperatureText(
-            snapshot.temperatureShortText,
-            temperature: snapshot.coreTemperatureC,
-            x: textStartX(metricCount: displayMetrics.count)
-        )
-        drawNetworkText(snapshot.network, temperature: snapshot.coreTemperatureC, x: networkX + 4)
-    }
-
-    private func drawMetricBars(
-        _ metrics: [MenuBarDisplayMetric],
-        snapshot: SystemSnapshot,
-        x: CGFloat,
-        y: CGFloat
-    ) {
-        let trackRect = NSRect(x: x, y: y, width: barGroupWidth(metricCount: metrics.count), height: 14)
-        let trackPath = NSBezierPath(roundedRect: trackRect, xRadius: 2.5, yRadius: 2.5)
-
-        NSColor.separatorColor.withAlphaComponent(0.58).setStroke()
-        NSColor.controlBackgroundColor.withAlphaComponent(0.4).setFill()
-        trackPath.lineWidth = 1
-        trackPath.fill()
-        trackPath.stroke()
-
-        let innerRect = trackRect.insetBy(dx: 1.5, dy: 1.5)
-        let gap: CGFloat = 1.5
-        let columnWidth = (innerRect.width - gap * CGFloat(metrics.count - 1)) / CGFloat(metrics.count)
-
-        if metrics.count > 1 {
-            NSColor.separatorColor.withAlphaComponent(0.32).setFill()
-            for index in 1..<metrics.count {
-                let separatorX = innerRect.minX
-                    + CGFloat(index) * columnWidth
-                    + CGFloat(index - 1) * gap
-                    + gap / 2
-                    - 0.5
-                NSRect(
-                    x: separatorX,
-                    y: innerRect.minY + 1,
-                    width: 1,
-                    height: innerRect.height - 2
-                ).fill()
+        if settings != lastProfile {
+            widths.removeAll()
+            lastProfile = settings
+        }
+        let font = NSFont.monospacedDigitSystemFont(ofSize: settings.font, weight: .semibold)
+        let content = NSMutableAttributedString()
+        let appearance = button.effectiveAppearance
+        let active = level == .normal ? NSColor.labelColor : NSColor(level.color)
+        let style = settings.style
+        let keys =
+            style == .classic
+            ? settings.classicColumns + [.temperature, .download, .upload] : settings.meters
+        let description =
+            level.title + " · "
+            + keys.map { $0.title + " " + $0.display(p[$0]) }.joined(separator: "  ")
+        let rateKey =
+            style == .classic ? ClassicStatus.speed(p[.download]) + ClassicStatus.speed(p[.upload]) : ""
+        let signature =
+            "\(rateKey)\(description)|\(maximum)|\(settings.font)|\(style.rawValue)|\(settings.mascot)"
+        if appearance.name != lastAppearance {
+            tintCache.removeAll()
+            lastAppearance = appearance.name
+        } else if lastContent == signature {
+            return
+        }
+        lastContent = signature
+        if style == .classic {
+            button.attributedTitle = NSAttributedString(string: "")
+            button.imagePosition = .imageOnly
+            button.image = ClassicStatus.render(p, level: level, settings: settings, appearance: appearance)
+            button.toolTip = description
+            button.setAccessibilityLabel(description)
+            lastLevel = level
+            return
+        }
+        if button.image != nil {
+            button.image = nil
+            button.imagePosition = .noImage
+        }
+        func text(_ s: String, _ color: NSColor = .labelColor) -> NSAttributedString {
+            NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: color])
+        }
+        func image(_ value: NSImage, height: CGFloat, ratio: CGFloat = 1) -> NSAttributedString {
+            let part = NSTextAttachment()
+            part.image = value
+            part.bounds = NSRect(
+                x: 0, y: round((font.capHeight - height) / 2), width: height * ratio, height: height)
+            return NSAttributedString(attachment: part)
+        }
+        func painted(_ icon: NSImage, _ color: NSColor, _ key: String) -> NSImage {
+            if let cached = tintCache[key] { return cached }
+            let result = NSImage(size: icon.size)
+            result.lockFocus()
+            appearance.performAsCurrentDrawingAppearance {
+                icon.draw(in: NSRect(origin: .zero, size: icon.size))
+                color.setFill()
+                NSRect(origin: .zero, size: icon.size).fill(using: .sourceAtop)
             }
+            result.unlockFocus()
+            tintCache[key] = result
+            return result
         }
-
-        for (index, metric) in metrics.enumerated() {
-            let x = innerRect.minX + CGFloat(index) * (columnWidth + gap)
-            drawBarColumn(
-                fraction: fraction(for: metric, snapshot: snapshot),
-                color: color(for: metric, snapshot: snapshot),
-                rect: NSRect(x: x, y: innerRect.minY, width: columnWidth, height: innerRect.height)
-            )
+        let chick = settings.mascot && style != .text
+        if chick {
+            if glyphs[level] == nil, let url = Bundle.main.url(forResource: level.glyph, withExtension: "svg")
+            {
+                glyphs[level] = NSImage(contentsOf: url)
+            }
+            if let face = glyphs[level]
+                ?? NSImage(systemSymbolName: "bird.fill", accessibilityDescription: level.title)
+            {
+                content.append(
+                    image(
+                        painted(face, active, level.rawValue), height: 18, ratio: level == .normal ? 1 : 1.2))
+                content.append(text(" "))
+            }
+        } else if level != .normal {
+            content.append(text(level.title + " ", active))
         }
-    }
-
-    private func drawBarColumn(fraction: Double, color: NSColor, rect: NSRect) {
-        let clamped = min(1, max(0, fraction))
-        let fillHeight = max(2, rect.height * CGFloat(clamped))
-        let fillRect = NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: fillHeight)
-
-        NSGraphicsContext.saveGraphicsState()
-        NSBezierPath(roundedRect: rect, xRadius: 1.5, yRadius: 1.5).addClip()
-        color.setFill()
-        fillRect.fill()
-        NSGraphicsContext.restoreGraphicsState()
-    }
-
-    private func drawTemperatureText(_ text: String, temperature: Double?, x: CGFloat) -> CGFloat {
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: temperatureFont,
-            .foregroundColor: temperatureTextColor(temperature)
-        ]
-        text.draw(
-            at: NSPoint(x: x, y: 3),
-            withAttributes: attributes
-        )
-        return x + ceil(text.size(withAttributes: attributes).width)
-    }
-
-    private func drawNetworkText(_ network: NetworkSnapshot, temperature: Double?, x: CGFloat) {
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: networkFont,
-            .foregroundColor: temperatureTextColor(temperature)
-        ]
-        network.downloadShortText.draw(
-            at: NSPoint(x: x, y: 10.4),
-            withAttributes: attributes
-        )
-        network.uploadShortText.draw(
-            at: NSPoint(x: x, y: 1.7),
-            withAttributes: attributes
-        )
-    }
-
-    private func normalizedMetrics(_ metrics: [MenuBarDisplayMetric]) -> [MenuBarDisplayMetric] {
-        let selected = Set(metrics)
-        let normalized = MenuBarDisplayMetric.allCases.filter { selected.contains($0) }
-        return normalized.isEmpty ? defaultMetrics : normalized
-    }
-
-    private func barGroupWidth(metricCount: Int) -> CGFloat {
-        switch metricCount {
-        case 1:
-            return 10
-        case 2:
-            return 13
-        default:
-            return 18
+        for (index, k) in settings.meters.enumerated() {
+            let group = NSMutableAttributedString()
+            if index > 0 { group.append(text("  ")) }
+            let value = p[k]
+            if !(index == 0 && k == .temperature && chick) {
+                if style == .bar {
+                    let bar = NSImage(size: NSSize(width: 5, height: 15))
+                    bar.lockFocus()
+                    NSColor.secondaryLabelColor.withAlphaComponent(0.3).setFill()
+                    NSBezierPath(
+                        roundedRect: NSRect(x: 0, y: 0, width: 5, height: 15), xRadius: 2, yRadius: 2
+                    ).fill()
+                    if let value {
+                        let scale: Double
+                        switch k {
+                        case .fan: scale = 5000
+                        case .download, .upload, .read, .write: scale = 1_048_576 * 100
+                        case .swap: scale = 500
+                        default: scale = 100
+                        }
+                        NSColor(k.tint).setFill()
+                        NSBezierPath(
+                            roundedRect: NSRect(
+                                x: 0, y: 0, width: 5, height: CGFloat(15 * min(1, value / scale))),
+                            xRadius: 1.5, yRadius: 1.5
+                        ).fill()
+                    }
+                    bar.unlockFocus()
+                    group.append(image(bar, height: 15, ratio: 1 / 3))
+                } else if style == .icon,
+                    let symbol = NSImage(systemSymbolName: k.symbol, accessibilityDescription: k.title)
+                {
+                    group.append(
+                        image(painted(symbol, .labelColor, k.symbol), height: settings.font, ratio: 1.1))
+                } else {
+                    group.append(text(k.abbreviation))
+                }
+                group.append(text(" "))
+            }
+            let number = text(
+                k.display(value, short: true), k == .temperature && level == .hot ? active : .labelColor)
+            group.append(number)
+            let width = max(number.size().width, widths[k] ?? 0)
+            widths[k] = width
+            let padding = width - number.size().width
+            if padding > 0.5 {
+                group.append(image(NSImage(size: NSSize(width: 1, height: 1)), height: 1, ratio: padding))
+            }
+            if index > 0 && content.size().width + group.size().width > maximum {
+                content.append(text(" …"))
+                break
+            }
+            content.append(group)
         }
-    }
-
-    private func textStartX(metricCount: Int) -> CGFloat {
-        1 + barGroupWidth(metricCount: metricCount) + 3
-    }
-
-    private func fraction(for metric: MenuBarDisplayMetric, snapshot: SystemSnapshot) -> Double {
-        switch metric {
-        case .memoryPressure:
-            return snapshot.memory.pressure.score / 100
-        case .memoryUsage:
-            return snapshot.memory.usedPercent / 100
-        case .cpuUsage:
-            return snapshot.cpuUsage / 100
+        button.attributedTitle = content
+        button.toolTip = description
+        button.setAccessibilityLabel(button.toolTip)
+        if lastLevel != level && (level == .heavy || level == .hot)
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        {
+            button.wantsLayer = true
+            let pulse = CABasicAnimation(keyPath: "opacity")
+            pulse.fromValue = 1
+            pulse.toValue = 0.52
+            pulse.duration = 0.28
+            pulse.autoreverses = true
+            pulse.repeatCount = level == .hot ? 2 : 1
+            button.layer?.add(pulse, forKey: "alert")
         }
-    }
-
-    private func color(for metric: MenuBarDisplayMetric, snapshot: SystemSnapshot) -> NSColor {
-        switch metric {
-        case .memoryPressure:
-            return memoryPressureColor(snapshot.memory.pressure.level)
-        case .memoryUsage:
-            return memoryColor(snapshot.memory.usedPercent)
-        case .cpuUsage:
-            return cpuColor(snapshot.cpuUsage)
-        }
-    }
-
-    private func memoryPressureColor(_ level: MemoryPressureLevel) -> NSColor {
-        switch level {
-        case .normal:
-            return .systemGreen
-        case .warning:
-            return .systemOrange
-        case .critical:
-            return .systemRed
-        }
-    }
-
-    private func memoryColor(_ percent: Double) -> NSColor {
-        if percent >= 92 { return .systemRed }
-        if percent >= 82 { return .systemOrange }
-        return .systemBlue
-    }
-
-    private func cpuColor(_ percent: Double) -> NSColor {
-        if percent >= 85 { return .systemRed }
-        if percent >= 55 { return .systemOrange }
-        return .systemGreen
-    }
-
-    private func temperatureTextColor(_ temperature: Double?) -> NSColor {
-        guard let temperature else { return .tertiaryLabelColor }
-        if temperature >= 90 { return .systemRed }
-        if temperature >= 75 { return .systemOrange }
-        return .labelColor
+        lastLevel = level
     }
 }

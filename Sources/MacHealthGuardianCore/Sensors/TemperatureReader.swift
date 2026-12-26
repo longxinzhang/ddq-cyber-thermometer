@@ -1,6 +1,7 @@
 import Foundation
 
 final class TemperatureReader: @unchecked Sendable {
+    private let smc = AppleSMCReader()
     private let shell: Shell
     private let appleSiliconReader: AppleSiliconTemperatureReader
     private let command: TemperatureCommand?
@@ -11,11 +12,18 @@ final class TemperatureReader: @unchecked Sendable {
         self.command = TemperatureCommand.detect(shell: shell)
     }
 
+    var gpuTemperature: Double? { appleSiliconReader.gpuTemperature }
+
     func read() -> Double? {
         if let temperature = appleSiliconReader.readCoreTemperature() {
             return temperature
         }
 
+        if let t = ["TC0P", "TC0D", "TC0E", "TC0F", "TC0H"].compactMap({ smc?.readNumeric($0) }).filter({
+            (10...130).contains($0)
+        }).max() {
+            return t
+        }
         guard let command else { return nil }
 
         switch command {
@@ -33,7 +41,8 @@ final class TemperatureReader: @unchecked Sendable {
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
 
         let range = NSRange(text.startIndex..., in: text)
-        let values = regex
+        let values =
+            regex
             .matches(in: text, range: range)
             .compactMap { match -> Double? in
                 guard let valueRange = Range(match.range(at: 1), in: text) else { return nil }
