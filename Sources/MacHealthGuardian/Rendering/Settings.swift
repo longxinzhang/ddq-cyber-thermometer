@@ -46,7 +46,7 @@ struct AppearancePage: View {
                     model.preferences.mascot = original.mascot
                     model.preferences.legacyColumns = nil
                     model.preferences.appearance = 0
-                    model.preferences.finish = .automatic
+                    model.preferences.finish = .frost
                     model.preferences.clarity = nil
                     model.preferences.backgroundSeconds = 2
                 }.touch(glass: true, radius: 15)
@@ -96,7 +96,7 @@ struct AppearancePage: View {
                 Segments(
                     entries: WindowFinish.allCases,
                     selected: Binding(
-                        get: { model.preferences.finish ?? .automatic },
+                        get: { model.preferences.windowFinish },
                         set: { model.preferences.finish = $0 })
                 ) { $0.label }
             }

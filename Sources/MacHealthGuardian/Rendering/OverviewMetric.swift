@@ -119,20 +119,10 @@ struct OverviewMetric: View {
             .lineLimit(1).minimumScaleFactor(0.76)
     }
     private var plot: some View {
-        GeometryReader { area in
-            Trend(
-                points: history, meter: key, secondary: secondary, ink: color,
-                comparison: secondary?.overviewTint(scheme), marker: marker
-            )
-            .contentShape(Rectangle())
-            .onContinuousHover { phase in
-                switch phase {
-                case .active(let pos):
-                    inspect(history.sample(atFraction: pos.x / max(1, area.size.width))?.time)
-                case .ended: inspect(nil)
-                }
-            }
-        }.padding(.horizontal, 3)
+        Trend(
+            points: history, meter: key, secondary: secondary, ink: color,
+            comparison: secondary?.overviewTint(scheme), marker: marker == nil ? nil : point, inspect: inspect
+        ).padding(.horizontal, 3)
     }
     var body: some View {
         Button(action: open) {
@@ -179,12 +169,12 @@ struct OverviewMetric: View {
             .overlay {
                 RoundedRectangle(cornerRadius: grid ? 16 : 13, style: .continuous)
                     .strokeBorder(color.opacity(hovering ? 0.33 : 0), lineWidth: 1)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.13), value: hovering)
                     .allowsHitTesting(false)
             }
         }
         .buttonStyle(.plain)
         .help("悬停折线同步查看时刻，点击打开详情")
         .onHover { hovering = $0 }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.13), value: hovering)
     }
 }

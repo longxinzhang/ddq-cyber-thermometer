@@ -13,7 +13,17 @@ final class MonitorModel: ObservableObject {
             if Self.periods.contains(rangeSeconds) { defaults.set(rangeSeconds, forKey: Self.periodKey) }
         }
     }
-    @Published var snapshot = SystemSnapshot.placeholder
+    private(set) var snapshot = SystemSnapshot.placeholder
+    private(set) var screenAwake = true
+    func setScreenAwake(_ awake: Bool) {
+        guard awake != screenAwake else { return }
+        screenAwake = awake
+        updateProcessDemand()
+        if awake {
+            objectWillChange.send()
+            render?()
+        }
+    }
     private(set) var archive = ArchiveInfo()
     @Published var screen = Screen.metric(.temperature) {
         didSet { if oldValue != screen { updateProcessDemand() } }
@@ -60,7 +70,16 @@ final class MonitorModel: ObservableObject {
     }
     private(set) var point = SamplePoint(time: Date(), uptime: 0, gap: true, values: [:])
     private(set) var level = LoadLevel.normal
-    private(set) var points = SampleWindow()
+    private var points = SampleWindow()
+    private var traces: [Int: [SamplePoint]] = [:]
+
+    // Share immutable buffers across all windows for the current sample.
+    func trace(seconds: Int) -> [SamplePoint] {
+        if let existing = traces[seconds] { return existing }
+        let result = points.recent(seconds: seconds)
+        if Self.periods.contains(seconds) { traces[seconds] = result }
+        return result
+    }
 
     var action: ((MonitorCommand) -> Void)?
     var render: (() -> Void)?
@@ -96,7 +115,7 @@ final class MonitorModel: ObservableObject {
             root: root ?? support.appendingPathComponent("com.dongdongqiang.cyber-thermometer"),
             options: profile.archive)
         processes.onRanks = { [weak self] table in
-            self?.ranks = table
+            if !table.isEmpty || self?.ranks.isEmpty == false { self?.ranks = table }
             if !table.isEmpty && self?.preferences.names == true {
                 self?.latestProcesses = EventProcesses(sampledAt: Date(), rankings: table)
             }
@@ -116,7 +135,7 @@ final class MonitorModel: ObservableObject {
             if info.bytes != archive.bytes || info.problem != archive.problem
                 || info.events.first?.id != archive.events.first?.id || screen == .today
             {
-                objectWillChange.send()
+                if screenAwake { objectWillChange.send() }
             }
             archive = info
         }
@@ -133,20 +152,22 @@ final class MonitorModel: ObservableObject {
             usesRanks = true
         default: usesRanks = false
         }
-        let needed = visible.contains("pop") || (usesRanks && visible.contains("window"))
+        let needed = screenAwake && (visible.contains("pop") || (usesRanks && visible.contains("window")))
         guard needed != scanning else { return }
         scanning = needed
         if needed {
             processes.start()
         } else {
             processes.stop()
-            ranks = [:]
+            if !ranks.isEmpty { ranks = [:] }
         }
     }
     func ingest(_ s: SystemSnapshot) {
         let p = SamplePoint(s, latency: latency)
         let previous = level
         let state = indicator.update(p)
+        if screenAwake { objectWillChange.send() }
+        traces.removeAll(keepingCapacity: true)
         point = p
         points.add(p)
         level = state
@@ -177,7 +198,7 @@ final class MonitorModel: ObservableObject {
             for item in captured { db.append(item) }
         }
         captureIfNeeded(captured)
-        render?()
+        if screenAwake { render?() }
     }
     func bookmark() {
         guard hasSample else { return }
@@ -234,6 +255,7 @@ final class MonitorModel: ObservableObject {
     func clear() {
         cancelCapture()
         points = SampleWindow()
+        traces.removeAll()
         samples = []
         archive = ArchiveInfo()
         worker.invalidateExport()
@@ -266,7 +288,7 @@ final class MonitorModel: ObservableObject {
         }
     }
     func stopProbe() {
-        probing = false
+        if probing { probing = false }
         probeTimer?.cancel()
         probeTimer = nil
         probe.stop()

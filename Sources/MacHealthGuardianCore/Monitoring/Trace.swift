@@ -41,7 +41,7 @@ public enum Meter: String, Codable, CaseIterable, Sendable, Identifiable {
     }
 }
 
-public struct SamplePoint: Sendable, Identifiable {
+public struct SamplePoint: Sendable, Identifiable, Equatable {
     public let time: Date
     public let uptime: Double
     public let gap: Bool
@@ -97,6 +97,7 @@ public struct SampleWindow: Sendable {
             else { break }
             points.append(p)
         }
-        return points.reversed()
+        points.reverse()
+        return points
     }
 }

@@ -79,7 +79,7 @@ struct TimelinePage: View {
             if !model.preferences.events { Text("事件记录已关闭，可以在数据管理中启用。").foregroundStyle(.secondary) }
             if let e = model.archive.events.first(where: { $0.id == selected }) ?? model.archive.events.first
             {
-                let nearby = model.points.recent(seconds: 900).filter {
+                let nearby = model.trace(seconds: 900).filter {
                     abs($0.time.timeIntervalSince(e.time)) <= 30
                 }
                 let records = history.filter { abs($0.start.timeIntervalSince(e.time)) < 100 }

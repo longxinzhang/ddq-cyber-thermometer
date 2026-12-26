@@ -201,40 +201,55 @@ final class SurfaceTests: XCTestCase {
         model.bookmark()
         for (screen, name) in screens {
             model.screen = screen
-            try await capture(Dashboard(model: model), name, NSSize(width: 930, height: 640))
+            try await capture(
+                MonitorContent(model: model, mode: .detail), name, NSSize(width: 930, height: 640))
         }
         model.screen = .metric(.temperature)
-        try await capture(Dashboard(model: model), "window-dark", NSSize(width: 930, height: 640))
+        try await capture(
+            MonitorContent(model: model, mode: .detail), "window-dark", NSSize(width: 930, height: 640))
         model.preferences.finish = .frost
-        let quick = OverviewWindow(model: model, resources: path.appendingPathComponent("Assets"))
+        let quick = MonitorContent(
+            model: model, mode: .list, resources: path.appendingPathComponent("Assets"))
         try await capture(quick, "overview", OverviewWindow.size(grid: false))
         try await capture(quick, "overview-dark", OverviewWindow.size(grid: false))
         try await capture(quick, "overview-min", OverviewWindow.minimum(grid: false))
         model.preferences.overviewGrid = true
-        try await capture(quick, "grid", OverviewWindow.size(grid: true))
-        try await capture(quick, "grid-dark", OverviewWindow.size(grid: true))
-        try await capture(quick, "grid-min", OverviewWindow.minimum(grid: true))
+        let tiles = MonitorContent(
+            model: model, mode: .grid, resources: path.appendingPathComponent("Assets"))
+        try await capture(tiles, "grid", OverviewWindow.size(grid: true))
+        try await capture(tiles, "grid-dark", OverviewWindow.size(grid: true))
+        try await capture(tiles, "grid-min", OverviewWindow.minimum(grid: true))
         model.preferences.overviewGrid = false
-        try await capture(Dashboard(model: model), "framed-dark", NSSize(width: 930, height: 640))
+        try await capture(
+            MonitorContent(model: model, mode: .detail), "framed-dark", NSSize(width: 930, height: 640))
         model.screen = .today
-        try await capture(Dashboard(model: model), "framed-min-dark", NSSize(width: 770, height: 548))
+        try await capture(
+            MonitorContent(model: model, mode: .detail), "framed-min-dark", NSSize(width: 770, height: 548))
         model.screen = .widgets
-        try await capture(Dashboard(model: model), "widgets-dark", NSSize(width: 930, height: 640))
-        try await capture(Dashboard(model: model), "widgets-min", NSSize(width: 770, height: 548))
+        try await capture(
+            MonitorContent(model: model, mode: .detail), "widgets-dark", NSSize(width: 930, height: 640))
+        try await capture(
+            MonitorContent(model: model, mode: .detail), "widgets-min", NSSize(width: 770, height: 548))
         model.screen = .appearance
         model.preferences.style = .classic
-        try await capture(Dashboard(model: model), "classic-dark", NSSize(width: 930, height: 760))
+        try await capture(
+            MonitorContent(model: model, mode: .detail), "classic-dark", NSSize(width: 930, height: 760))
         model.preferences.style = .icon
         model.screen = .metric(.temperature)
-        try await capture(Dashboard(model: model), "frost-dark", NSSize(width: 930, height: 640))
+        try await capture(
+            MonitorContent(model: model, mode: .detail), "frost-dark", NSSize(width: 930, height: 640))
         model.screen = .appearance
-        try await capture(Dashboard(model: model), "frost-settings", NSSize(width: 930, height: 760))
+        try await capture(
+            MonitorContent(model: model, mode: .detail), "frost-settings", NSSize(width: 930, height: 760))
         model.screen = .metric(.gpu)
-        try await capture(Dashboard(model: model), "frost-gpu", NSSize(width: 930, height: 710))
+        try await capture(
+            MonitorContent(model: model, mode: .detail), "frost-gpu", NSSize(width: 930, height: 710))
         model.screen = .metric(.temperature)
-        try await capture(Dashboard(model: model), "frost", NSSize(width: 930, height: 640))
+        try await capture(
+            MonitorContent(model: model, mode: .detail), "frost", NSSize(width: 930, height: 640))
         model.preferences.finish = .opaque
-        try await capture(Dashboard(model: model), "opaque", NSSize(width: 930, height: 640))
+        try await capture(
+            MonitorContent(model: model, mode: .detail), "opaque", NSSize(width: 930, height: 640))
         model.preferences.finish = .automatic
         try await capture(FloatingMonitor(model: model), "pin")
         try await capture(DesktopTile(model: model, network: false), "card")
@@ -256,7 +271,16 @@ final class SurfaceTests: XCTestCase {
             let png = try XCTUnwrap(image.representation(using: .png, properties: [:]))
             try png.write(to: location.appendingPathComponent("classic-\(Int(font)).png"))
         }
-        try await capture(QuickLinkEditor(model.quickLinks), "links", NSSize(width: 546, height: 446))
+        model.preferences.finish = .frost
+        for count in [0, 1, 7] {
+            model.quickLinks.links = (0..<count).map {
+                QuickLink(title: "示例文档 \($0 + 1)", urlString: "https://example.com/\($0)")
+            }
+            try await capture(
+                QuickLinkEditor(model.quickLinks).modifier(WindowTheme(model: model)),
+                "framed-links-\(count)-dark",
+                NSSize(width: 516, height: QuickLinkEditor.height(count: count, editing: false)))
+        }
         let bar = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         defer { NSStatusBar.system.removeStatusItem(bar) }
         let button = try XCTUnwrap(bar.button)

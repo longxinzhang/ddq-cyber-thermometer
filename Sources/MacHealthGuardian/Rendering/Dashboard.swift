@@ -3,7 +3,6 @@ import MacHealthGuardianCore
 
 struct Dashboard: View {
     @ObservedObject var model: MonitorModel
-    @Environment(\.accessibilityReduceMotion) private var reduce
     var body: some View {
         HStack(spacing: 0) {
             MonitorSidebar(model: model)
@@ -39,8 +38,7 @@ struct Dashboard: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 15) {
                             Color.clear.frame(height: 0).id("top")
-                            content.id(model.screen).transition(
-                                reduce ? .identity : .opacity.combined(with: .offset(y: 4)))
+                            content.id(model.screen)
                         }.padding(.bottom, 20).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .onChange(of: model.screen) { _ in proxy.scrollTo("top", anchor: .top) }
@@ -53,10 +51,8 @@ struct Dashboard: View {
                     }.padding(10).background(.thinMaterial)
                 }
             }.padding(.horizontal, 22).frame(maxWidth: .infinity, maxHeight: .infinity)
-        }.background(WindowSurface(accent: .clear)).ignoresSafeArea()
-            .animation(reduce ? nil : .easeOut(duration: 0.15), value: model.screen)
+        }.ignoresSafeArea()
             .frame(minWidth: 770, minHeight: 548)
-            .monitorTheme(model.preferences)
     }
     @ViewBuilder private var content: some View {
         switch model.screen {
@@ -117,10 +113,10 @@ struct MetricPage: View {
         }
     }
     var body: some View {
-        let trace = model.points.recent(seconds: seconds)
+        let trace = model.trace(seconds: seconds)
         let main = alternate ?? key
         let paired: Meter? = main == .download ? .upload : main == .read ? .write : nil
-        let samples = trace.compactMap { $0[main] }
+        let samples = TrendSummary(trace, main)
         VStack(spacing: 15) {
             HStack {
                 MetricLabel(meter: main).foregroundStyle(.secondary)
@@ -160,12 +156,12 @@ struct MetricPage: View {
                 }.foregroundStyle(.secondary).font(.caption).monospacedDigit()
             }
             HStack(spacing: 18) {
-                InfoRow("最低", main.display(samples.min()))
+                InfoRow("最低", main.display(samples.low))
                 Divider()
                 InfoRow(
-                    "平均", main.display(samples.isEmpty ? nil : samples.reduce(0, +) / Double(samples.count)))
+                    "平均", main.display(samples.average))
                 Divider()
-                InfoRow("最高", main.display(samples.max()))
+                InfoRow("最高", main.display(samples.high))
             }.padding(12).background(main.tint.opacity(0.065), in: RoundedRectangle(cornerRadius: 12))
         }.padding(17).surface(main.tint, radius: 20)
         MetricDetails(model: model, key: key)

@@ -19,37 +19,25 @@ public final class ProcessCPUMonitor {
         stop()
         onUpdate?(.sampling)
 
-        samplingTask = Task { [weak self] in
+        samplingTask = Task.detached(priority: .utility) { [weak self] in
             var ranks = ProcessRanks()
             var previous: ProcessCPUSample?
             while !Task.isCancelled, self != nil {
                 let delay: Duration
                 do {
-                    let current = try await Task.detached(priority: .utility) { [previous] in
-                        try ProcessCPUSampler().sample(reusing: previous)
-                    }.value
-                    try Task.checkCancellation()
-
+                    let current = try ProcessCPUSampler().sample(reusing: previous)
                     let table = ranks.push(current)
-                    self?.onRanks?(table)
-                    if previous != nil {
-                        let top = (table[.cpu] ?? []).prefix(3).map {
-                            ProcessCPUUsage(pid: $0.id, name: $0.name, cpuUsage: $0.value)
-                        }
-                        self?.onUpdate?(.ready(top))
-                        delay = .seconds(2)
-                    } else {
-                        delay = .seconds(1)
-                    }
+                    try Task.checkCancellation()
+                    await self?.publish(table, first: previous == nil)
+                    delay = previous == nil ? .seconds(1) : .seconds(2)
                     previous = current
                 } catch is CancellationError {
                     return
                 } catch {
                     guard !Task.isCancelled else { return }
-                    self?.onUpdate?(.unavailable)
+                    await self?.publish(nil, first: false)
                     previous = nil
                     ranks = ProcessRanks()
-                    self?.onRanks?([:])
                     delay = .seconds(2)
                 }
 
@@ -59,6 +47,21 @@ public final class ProcessCPUMonitor {
                     return
                 }
             }
+        }
+    }
+
+    private func publish(_ table: [Resource: [Contributor]]?, first: Bool) {
+        guard !Task.isCancelled else { return }
+        onRanks?(table ?? [:])
+        guard let table else {
+            onUpdate?(.unavailable)
+            return
+        }
+        if !first {
+            let top = (table[.cpu] ?? []).prefix(3).map {
+                ProcessCPUUsage(pid: $0.id, name: $0.name, cpuUsage: $0.value)
+            }
+            onUpdate?(.ready(top))
         }
     }
 

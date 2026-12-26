@@ -128,7 +128,7 @@ struct MenuPanel: View {
                         }
                     }
                     VStack(spacing: 8) {
-                        let history = model.points.recent(seconds: 60)
+                        let history = model.trace(seconds: 60)
                         HStack {
                             Text("近 60 秒")
                             Spacer()
@@ -212,7 +212,7 @@ struct MenuPanel: View {
                     Text(key == .cpu ? "\(Machine.processors) 核" : memory).font(.system(size: 11))
                         .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.82)
                 }
-                Trend(points: model.points.recent(seconds: 60), meter: key).frame(height: 32)
+                Trend(points: model.trace(seconds: 60), meter: key).frame(height: 32)
             }.padding(11).surface(key.tint, radius: 15)
                 .overlay {
                     RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(

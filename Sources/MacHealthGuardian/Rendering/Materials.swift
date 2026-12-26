@@ -32,7 +32,7 @@ struct WindowMaterialPolicy: Equatable {
 }
 
 private struct ClarityKey: EnvironmentKey { static let defaultValue = 0.74 }
-private struct FinishKey: EnvironmentKey { static let defaultValue = WindowFinish.automatic }
+private struct FinishKey: EnvironmentKey { static let defaultValue = WindowFinish.frost }
 extension EnvironmentValues {
     var windowClarity: Double {
         get { self[ClarityKey.self] }
@@ -160,7 +160,6 @@ private struct SurfaceStyle: ViewModifier {
                             colors: [.white.opacity(dark ? 0.18 : 0.9), .primary.opacity(0.065)],
                             startPoint: .top, endPoint: .bottom), lineWidth: 0.8)
                 )
-                .shadow(color: .black.opacity(finish == .frost ? 0 : dark ? 0.045 : 0.025), radius: 5, y: 2)
         }
     }
 }
@@ -246,7 +245,7 @@ extension View {
         modifier(ControlGlass(radius: radius, interactive: interactive, tint: tint))
     }
     func monitorTheme(_ settings: MonitorSettings) -> some View {
-        environment(\.windowFinish, settings.finish ?? .automatic)
+        environment(\.windowFinish, settings.windowFinish)
             .environment(\.windowClarity, settings.windowClarity)
             .preferredColorScheme(settings.scheme)
     }

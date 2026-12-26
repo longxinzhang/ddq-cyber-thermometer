@@ -95,7 +95,7 @@ private struct FloatingCell: View {
                 Text(key.display(model.point[key], short: true)).font(
                     .system(size: 21, weight: .semibold, design: .rounded)
                 ).monospacedDigit()
-                Trend(points: model.points.recent(seconds: 60), meter: key, ink: color).frame(height: 26)
+                Trend(points: model.trace(seconds: 60), meter: key, ink: color).frame(height: 26)
                     .padding(.horizontal, 2)
             }.padding(9)
                 .frame(maxWidth: .infinity, alignment: .leading)

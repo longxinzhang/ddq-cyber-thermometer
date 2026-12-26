@@ -42,6 +42,7 @@ struct MonitorSettings: Codable, Equatable {
     }
     var appearance = 0
     var finish: WindowFinish?
+    var windowFinish: WindowFinish { finish ?? .frost }
     var clarity: Double?
     var windowClarity: Double { min(1, max(0, clarity ?? 0.74)) }
     var backgroundSeconds: Int?

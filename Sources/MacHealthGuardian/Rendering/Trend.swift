@@ -1,6 +1,27 @@
 import SwiftUI
 import MacHealthGuardianCore
 
+/// Finite samples only. Missing data is never counted as zero.
+struct TrendSummary {
+    private(set) var low: Double?
+    private(set) var high: Double?
+    private var sum = 0.0
+    private var count = 0
+    var average: Double? { count == 0 ? nil : sum / Double(count) }
+    init(_ points: [SamplePoint], _ meter: Meter, paired: Meter? = nil) {
+        for point in points {
+            if let value = point[meter] { add(value) }
+            if let paired, let value = point[paired] { add(value) }
+        }
+    }
+    private mutating func add(_ value: Double) {
+        low = min(low ?? value, value)
+        high = max(high ?? value, value)
+        count += 1
+        sum += value
+    }
+}
+
 struct Trend: View {
     let points: [SamplePoint]
     let meter: Meter
@@ -8,12 +29,13 @@ struct Trend: View {
     var detailed = false
     var ink: Color?
     var comparison: Color?
-    var marker: Date?
+    var marker: SamplePoint?
+    var inspect: ((Date?) -> Void)?
     @State private var hoveredSample: Date?
-    private var series: [Meter] { [meter] + [secondary].compactMap { $0 } }
+
     var body: some View {
-        let all = series.flatMap { key in points.compactMap { $0[key] } }
-        let low = all.min() ?? 0, high = all.max() ?? 1
+        let summary = TrendSummary(points, meter, paired: secondary)
+        let low = summary.low ?? 0, high = summary.high ?? 1
         let spread = max(1, high - low)
         let percent = [Meter.cpu, .memory, .pressure, .gpu, .battery].contains(meter)
         // Avoid drawing a nearly flat signal as a full-height oscillation.
@@ -32,113 +54,41 @@ struct Trend: View {
         GeometryReader { geo in
             let range = max(1, points.last?.time.timeIntervalSince(points.first?.time ?? Date()) ?? 1)
             let start = points.first?.time ?? Date()
-            let margin = detailed ? 63.0 : 0.0
+            let margin = detailed ? TrendPlot.axisWidth : 0.0
             let width = max(1, geo.size.width - margin)
             ZStack(alignment: .topLeading) {
-                Canvas { ctx, size in
-                    if detailed {
-                        for i in 0...4 {
-                            let y = size.height * Double(i) / 4
-                            if i % 2 == 0 {
-                                let label = meter.display(
-                                    ceiling - (ceiling - floor) * Double(i) / 4, short: true)
-                                ctx.draw(
-                                    Text(label).font(.system(size: 10).monospacedDigit()).foregroundColor(
-                                        .secondary),
-                                    at: CGPoint(x: size.width - 1, y: max(5, min(size.height - 5, y))),
-                                    anchor: .trailing)
-                            }
-                            var grid = Path()
-                            grid.move(to: CGPoint(x: 0, y: y))
-                            grid.addLine(to: CGPoint(x: width, y: y))
-                            ctx.stroke(
-                                grid, with: .color(.secondary.opacity(0.26)),
-                                style: StrokeStyle(lineWidth: 0.6, dash: [3, 4]))
-                        }
+                TrendPlot(
+                    size: geo.size, points: points, meter: meter, secondary: secondary, detailed: detailed,
+                    ink: ink, comparison: comparison, floor: floor, ceiling: ceiling
+                )
+                .equatable()
+                .frame(width: geo.size.width, height: geo.size.height)
+                .allowsHitTesting(false)
+                if let marker {
+                    let x = marker.time.timeIntervalSince(start) / range * width
+                    let height = geo.size.height
+                    if let v = marker[meter] {
+                        Path { path in
+                            path.move(to: CGPoint(x: x, y: 0))
+                            path.addLine(to: CGPoint(x: x, y: height))
+                        }.stroke(.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                        Circle().fill(ink ?? meter.tint).frame(width: 6, height: 6)
+                            .position(x: x, y: height * (ceiling - v) / (ceiling - floor))
                     }
-                    for key in series {
-                        var line = Path(), area = Path()
-                        var previous: CGPoint?
-                        var lastTime: Date?
-                        let color = key == meter ? ink ?? key.tint : comparison ?? key.tint
-                        func finish() {
-                            if let previous {
-                                area.addLine(to: CGPoint(x: previous.x, y: size.height))
-                                area.closeSubpath()
-                            }
-                            previous = nil
-                        }
-                        for p in points {
-                            if p.gap || lastTime.map({ p.time.timeIntervalSince($0) > 5 }) == true {
-                                finish()
-                            }
-                            lastTime = p.time
-                            guard let value = p[key] else {
-                                finish()
-                                continue
-                            }
-                            let pt = CGPoint(
-                                x: p.time.timeIntervalSince(start) / range * width,
-                                y: size.height * (1 - (value - floor) / (ceiling - floor)))
-                            if previous == nil {
-                                line.move(to: pt)
-                                area.move(to: CGPoint(x: pt.x, y: size.height))
-                            } else {
-                                line.addLine(to: pt)
-                            }
-                            area.addLine(to: pt)
-                            previous = pt
-                        }
-                        if let pt = previous {
-                            let r = detailed ? 3.0 : 1.7
-                            if detailed {
-                                ctx.fill(
-                                    Path(ellipseIn: CGRect(x: pt.x - 6, y: pt.y - 6, width: 12, height: 12)),
-                                    with: .color(color.opacity(0.18)))
-                            }
-                            ctx.fill(
-                                Path(
-                                    ellipseIn: CGRect(x: pt.x - r, y: pt.y - r, width: 2 * r, height: 2 * r)),
-                                with: .color(color))
-                        }
-                        finish()
-                        if let marker, let p = points.first(where: { $0.time == marker }), let v = p[key] {
-                            let x = marker.timeIntervalSince(start) / range * width
-                            let y = size.height * (1 - (v - floor) / (ceiling - floor))
-                            if key == meter {
-                                var line = Path()
-                                line.move(to: CGPoint(x: x, y: 0))
-                                line.addLine(to: CGPoint(x: x, y: size.height))
-                                ctx.stroke(
-                                    line, with: .color(.secondary.opacity(0.5)),
-                                    style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
-                            }
-                            ctx.fill(
-                                Path(ellipseIn: CGRect(x: x - 3, y: y - 3, width: 6, height: 6)),
-                                with: .color(color))
-                        }
-                        ctx.fill(
-                            area,
-                            with: .linearGradient(
-                                Gradient(colors: [
-                                    color.opacity(ink == nil ? 0.25 : 0.15), color.opacity(0.01),
-                                ]),
-                                startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
-                        ctx.stroke(
-                            line, with: .color(color),
-                            style: StrokeStyle(
-                                lineWidth: detailed ? 1.9 : 1.5, lineCap: .round, lineJoin: .round,
-                                dash: comparison != nil && key != meter ? [3, 3] : []))
+                    if let secondary, let v = marker[secondary] {
+                        Circle().fill(comparison ?? secondary.tint).frame(width: 6, height: 6)
+                            .position(x: x, y: height * (ceiling - v) / (ceiling - floor))
                     }
                 }
-                if all.isEmpty {
+                if summary.low == nil {
                     Text("暂无读数").font(.caption).foregroundStyle(.secondary).frame(
                         maxWidth: .infinity, maxHeight: .infinity)
                 }
                 if detailed, let date = hoveredSample, let near = points.first(where: { $0.time == date }) {
                     let hover = near.time.timeIntervalSince(start) / range * width
                     Rectangle().fill(.secondary.opacity(0.4)).frame(width: 1).offset(x: hover)
-                    let caption = series.map { $0.display(near[$0]) }.joined(separator: " / ")
+                    let caption =
+                        meter.display(near[meter]) + (secondary.map { " / " + $0.display(near[$0]) } ?? "")
                     Text(near.time.timeText + "   " + caption).font(.caption.monospacedDigit()).padding(6)
                         .controlGlass(radius: 9).offset(
                             x: hover > width / 2 ? max(0, hover - 220) : hover + 6)
@@ -146,17 +96,19 @@ struct Trend: View {
             }
             .contentShape(Rectangle())
             .onContinuousHover { phase in
-                guard detailed else { return }
+                guard detailed || inspect != nil else { return }
+                let stamp: Date?
                 switch phase {
                 case .active(let pos):
-                    let stamp = pos.x <= width ? points.sample(atFraction: pos.x / width)?.time : nil
-                    if hoveredSample != stamp { hoveredSample = stamp }
-                case .ended: hoveredSample = nil
+                    stamp = pos.x <= width ? points.sample(atFraction: pos.x / width)?.time : nil
+                case .ended: stamp = nil
                 }
+                if detailed, hoveredSample != stamp { hoveredSample = stamp }
+                inspect?(stamp)
             }
         }
         .accessibilityLabel(
-            meter.title + "趋势，最低" + meter.display(all.min()) + "，最高" + meter.display(all.max()))
+            meter.title + "趋势，最低" + meter.display(summary.low) + "，最高" + meter.display(summary.high))
     }
 }
 

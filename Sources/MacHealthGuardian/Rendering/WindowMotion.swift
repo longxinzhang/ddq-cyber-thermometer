@@ -3,10 +3,6 @@ import SwiftUI
 
 @MainActor enum WindowMotion {
     static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-    static let reflowDuration = 0.32
-    static var reflow: Animation? {
-        reduced ? nil : .timingCurve(0.22, 0.78, 0.24, 1, duration: reflowDuration)
-    }
     static func animate(
         for duration: Double, _ changes: () -> Void,
         completion: @escaping @MainActor @Sendable () -> Void = {}
@@ -28,22 +24,17 @@ import SwiftUI
         }
     }
 
-    static func reveal(_ incoming: NSWindow, replacing outgoing: NSWindow?) {
-        guard let outgoing, outgoing.isVisible, !reduced else {
-            outgoing?.close()
-            incoming.alphaValue = 1
-            incoming.makeKeyAndOrderFront(nil)
-            return
-        }
-        outgoing.ignoresMouseEvents = true
-        incoming.alphaValue = 0
-        incoming.makeKeyAndOrderFront(nil)
-        animate(for: 0.18) {
-            incoming.animator().alphaValue = 1
-            outgoing.animator().alphaValue = 0
-        } completion: {
-            outgoing.close()
-        }
+    /// One composited fade, no snapshots and no resizing the charts on every frame.
+    static func reveal(_ view: NSView) {
+        guard let layer = view.layer else { return }
+        layer.removeAnimation(forKey: "layoutFade")
+        guard !reduced else { return }
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0.72
+        fade.toValue = 1
+        fade.duration = 0.14
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(fade, forKey: "layoutFade")
     }
 }
 

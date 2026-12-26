@@ -3,33 +3,38 @@ import MacHealthGuardianCore
 
 /// Both layouts use the same sampling window and the same time cursor.
 struct OverviewWindow: View {
-    static func minimum(grid: Bool) -> NSSize {
+    nonisolated static func minimum(grid: Bool) -> NSSize {
         grid ? NSSize(width: 666, height: 510) : NSSize(width: 334, height: 560)
     }
-    static func size(grid: Bool) -> NSSize {
+    nonisolated static func size(grid: Bool) -> NSSize {
         grid ? NSSize(width: 790, height: 610) : NSSize(width: 370, height: 807)
     }
     @ObservedObject var model: MonitorModel
     private let faces: [LoadLevel: NSImage]
-    @Namespace private var positions
     @Environment(\.accessibilityReduceMotion) private var reduce
     private var seconds: Int { model.rangeSeconds }
     @State private var inspected: Date?
     @Environment(\.colorScheme) private var scheme
-    private var grid: Bool { model.preferences.overviewGrid == true }
-    init(model: MonitorModel, resources: URL? = Bundle.main.resourceURL) {
+    let grid: Bool
+    private static let bundledFaces = loadFaces(at: Bundle.main.resourceURL)
+    init(model: MonitorModel, grid: Bool, resources: URL? = Bundle.main.resourceURL) {
         self.model = model
+        self.grid = grid
+        faces = resources == Bundle.main.resourceURL ? Self.bundledFaces : Self.loadFaces(at: resources)
+    }
+
+    private static func loadFaces(at resources: URL?) -> [LoadLevel: NSImage] {
         var icons = [LoadLevel: NSImage]()
         for state in LoadLevel.allCases {
             if let url = resources?.appendingPathComponent(state.glyph + ".svg") {
                 icons[state] = NSImage(contentsOf: url)
             }
         }
-        faces = icons
+        return icons
     }
 
     var body: some View {
-        let trace = model.points.recent(seconds: seconds)
+        let trace = model.trace(seconds: seconds)
         let match = inspected.flatMap { when in trace.first { $0.time == when } }
         let point = match ?? model.point
         let hardware = model.snapshot.hardware
@@ -47,16 +52,19 @@ struct OverviewWindow: View {
                         timestamp(point, historical: match != nil)
                     }.padding(.horizontal, 2)
                 }
-                if grid {
-                    VStack(spacing: 10) {
-                        ForEach(0..<3, id: \.self) { row in
-                            HStack(spacing: 10) {
-                                ForEach(Array(rows[(3 * row)..<(3 * row + 3)])) { key in
-                                    rowView(key, point, trace, match?.time)
+                OverviewCells(columns: grid ? 3 : 1) {
+                    ForEach(keys) { key in
+                        rowView(key, point, trace, match?.time)
+                            .overlay(alignment: .bottom) {
+                                if !grid, key != keys.last {
+                                    Divider().opacity(0.52).padding(.horizontal, 11)
                                 }
-                            }.frame(maxHeight: .infinity)
-                        }
+                            }
                     }
+                }.padding(grid ? 0 : 3).background {
+                    if !grid { Color.clear.surface(radius: 19) }
+                }
+                if grid {
                     HStack(spacing: 12) {
                         if cooling != .battery, let n = point[.battery] {
                             Label(n.percentText, systemImage: Meter.battery.symbol)
@@ -69,23 +77,14 @@ struct OverviewWindow: View {
                         Spacer()
                         timestamp(point, historical: match != nil)
                     }.font(.caption).foregroundStyle(.secondary).padding(.horizontal, 3)
-                } else {
-                    VStack(spacing: 0) {
-                        ForEach(keys) { key in
-                            rowView(key, point, trace, match?.time)
-                            if key != keys.last { Divider().opacity(0.52).padding(.horizontal, 11) }
-                        }
-                    }.padding(3).surface(radius: 19)
                 }
             }
             .padding(.horizontal, grid ? 16 : 11)
             .padding(.vertical, grid ? 14 : 10)
             .frame(width: area.size.width, height: area.size.height)
         }
-        .background(WindowSurface(accent: .clear).ignoresSafeArea())
-        .monitorTheme(model.preferences)
         .onChange(of: seconds) { _ in inspected = nil }
-        .onChange(of: grid) { _ in inspected = nil }
+        .onDisappear { inspected = nil }
     }
 
     private var interval: some View {
@@ -160,8 +159,6 @@ struct OverviewWindow: View {
             inspect: { id in if inspected != id { inspected = id } },
             open: { model.action?(.open(.metric(key == .pressure || key == .swap ? .memory : key))) }
         )
-        .matchedGeometryEffect(id: key, in: positions, properties: .position)
-        .transition(reduce ? .identity : .opacity)
     }
     private func subtitle(_ key: Meter, _ p: SamplePoint, marker: Date?) -> String {
         let h = model.snapshot.hardware
@@ -204,6 +201,27 @@ struct OverviewWindow: View {
             }
             return "读取 / 写入"
         default: return ""
+        }
+    }
+}
+
+/// Metrics always occupy equal cells. Fixed proposals avoid asking all nine charts
+/// for several intrinsic widths and heights on each sample or window resize.
+struct OverviewCells: Layout {
+    let columns: Int
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions(by: .zero)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let rows = max(1, (subviews.count + columns - 1) / columns)
+        let gap: CGFloat = columns == 1 ? 0 : 10
+        let w = max(0, (bounds.width - gap * CGFloat(columns - 1)) / CGFloat(columns))
+        let h = max(0, (bounds.height - gap * CGFloat(rows - 1)) / CGFloat(rows))
+        let size = ProposedViewSize(width: w, height: h)
+        for (index, child) in subviews.enumerated() {
+            let x = bounds.minX + CGFloat(index % columns) * (w + gap)
+            let y = bounds.minY + CGFloat(index / columns) * (h + gap)
+            child.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: size)
         }
     }
 }
