@@ -1,158 +1,107 @@
-# DDQ's Cyber Thermometer
+<p align="center">
+  <img src="Assets/AppIcon.png" width="96" height="96" alt="抱着温度计的雪鸡">
+</p>
 
-中文名：**动动枪赛博体温计**。
+<h1 align="center">动动枪赛博体温计</h1>
 
-一个安静待在 macOS 顶栏里的赛博体温计。内存、CPU、核心温度、实时网络流量，一眼看完。
+<p align="center">
+  在 Mac 菜单栏看温度和负载。刚才卡了一下？点一下，回看当时的曲线和进程。
+</p>
 
-![DDQ's Cyber Thermometer 主视觉](docs/assets/hero-preview.png)
+<p align="center">
+  <strong>DDQ’s Cyber Thermometer</strong> · macOS 13+ · Apple Silicon / Intel · <a href="LICENSE">MIT</a>
+</p>
 
-## 下载
+<p align="center">
+  <a href="#菜单栏">菜单栏</a>　·　<a href="#简约总览">简约总览</a>　·　<a href="#卡顿回看">卡顿回看</a>　·　<a href="#桌面组件">桌面组件</a>　·　<a href="#数据管理">数据管理</a>
+</p>
 
-公开版本会放在 GitHub Release：
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/showcase/monitor-dark.jpg">
+  <img src="docs/assets/showcase/monitor-light.jpg" width="100%" alt="监控窗口与菜单栏面板。核心温度现在是 42°C，过去一分钟曾升到 68°C。">
+</picture>
 
-- 下载最新版：`Releases` 页面里的 `DDQs-Cyber-Thermometer-0.8.2.dmg`
-- 当前版本：`v0.8.2`
-- 许可证：MIT
+<p align="center"><sub>原生界面截图，使用示例读数和进程名。图片跟随页面的深浅色模式切换。</sub></p>
 
-安装方式：打开 DMG，把 `动动枪赛博体温计.app` 拖到 `Applications`。
+## 菜单栏
 
-> 当前安装包是本地临时签名，未做 Apple Developer ID 公证。首次打开时如遇到系统拦截，可右键 App 选择“打开”，或到“系统设置 > 隐私与安全性”里允许打开。
+单击雪鸡，先看**当前温度、近一分钟的峰值和热状态**。上图中温度已经回落到 42°C，但折线还保留着刚才 68°C 的峰值。点开「高占用进程」可以看此刻最忙的三个进程。
 
-## 它显示什么
+| 想做什么 | 在哪里操作 |
+| --- | --- |
+| 给菜单栏腾出空间 | 右键雪鸡，进入「显示设置」。可选图标与数值、纯文字、迷你柱或经典样式，字号可调至 10–15 pt。 |
+| 切换关注的指标 | 选择极简、日常、开发、网络或 AI 推理预设，也可以按自己想要的顺序勾选指标。 |
+| 打开常用网页 | 在面板底部点「快捷」→「管理快捷入口」，可以新增、编辑、排序和删除。旁边的「日历」可直接查日期。 |
 
-![顶栏小组件展示](docs/assets/widget-closeup.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/showcase/states-dark.png">
+  <img src="docs/assets/showcase/states-light.png" width="100%" alt="雪鸡的五种状态，从左到右为平稳、忙碌、持续高负载、系统热警告、温度未读。">
+</picture>
 
-- 顶栏迷你柱：内存压力、内存占用率、CPU 占用率
-- 紧贴的数字：核心温度、实时下载速率、实时上传速率
-- 鼠标悬停：显示完整的内存、CPU、核心温度和网络流量
-- 点击菜单：显示 CPU 占用前三名进程、网络流量、风扇当前转速和极简月历，支持快捷打开网页、管理快捷入口、调整顶栏显示项、开机启动、检查更新、复制诊断信息、刷新或退出
+CPU 占用达到 70% 并持续 5 秒，雪鸡会提示「忙碌」。达到 85% 并持续 10 秒，或估算的内存压力达到 80 分时，会提示「持续高负载」。系统热警告优先显示。
 
-## 介绍页面
+## 简约总览
 
-静态介绍页在：
+点面板底部的「总览」。单列适合贴着屏幕边缘放，九宫格适合同时对照温度、CPU、功耗、内存、GPU、风扇、网络、磁盘和内存压力。
 
-```text
-docs/index.html
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/showcase/layouts-dark.jpg">
+  <img src="docs/assets/showcase/layouts-light.jpg" width="100%" alt="同一组示例数据的两种布局。左侧是单列，右侧是九宫格，功耗和 CPU 曲线在相近时刻出现了峰值。">
+</picture>
+
+- **对齐时间**　把指针停在任意折线上，其他曲线会一起标出同一时刻的读数。网络和磁盘的实线、虚线分别区分两个方向。
+- **展开细节**　点指标进入详情，已选的 1、5 或 15 分钟范围会保留。详细窗口按 <kbd>⌘</kbd> <kbd>1</kbd> 回到总览，总览按 <kbd>⌘</kbd> <kbd>2</kbd> 返回详情。
+- **换布局**　右上角的布局按钮切换单列和九宫格，图钉可以置顶。图中并排展示两种布局，使用时共用一扇窗口。
+
+不同 Mac 能读取的传感器有所不同。无风扇机型会将风扇卡片换成电量或内存换出。有电池的 Mac 还可查看充电状态。暂时读不到的数值显示为横线。系统功耗和 CPU、GPU 的估算功耗分开展示。
+
+## 卡顿回看
+
+感觉到卡顿时，点菜单面板或监控窗口里的 **「刚才卡了」**。应用会标记最近一次采样，并打开「卡顿回看」。先看标记前的变化，后续 30 秒的曲线会随采样补齐。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/showcase/replay-dark.jpg">
+  <img src="docs/assets/showcase/replay-light.jpg" width="100%" alt="10:09:11 的卡顿标记。CPU 曲线展示 10:08:41 到 10:09:41 的读数，视频导出位列 CPU 占用第一。">
+</picture>
+
+图中 **10:09:11** 的整机 CPU 占用是 **99%**，而「视频导出」显示 **680%**。整机按所有核心的总能力计，进程按单个逻辑核心 100% 计，因此 680% 相当于占用了约 6.8 个逻辑核心。
+
+| 想查什么 | 可以看到什么 |
+| --- | --- |
+| 刚才哪项指标突增 | 标记前后各 30 秒内已采到的读数。可切换 CPU、内存、核心温度、内存换出、磁盘写入和 GPU。 |
+| 当时哪个进程最忙 | 事件附近的一次快照。CPU、内存、磁盘读取和写入各保留最多 3 项。排行可提供排查线索，单凭一次快照无法确定原因。 |
+| 现在还有没有异常 | 「资源排行」按所选指标列出实时前 5 名。保持页面打开约一分钟，还可比较各进程的内存增长。 |
+| 过一会儿再看 | 内存缓存保留最近 15 分钟的逐次采样。样本过期或应用重启后，已保存的事件仍可查看，并可对照有记录的相邻分钟峰值。 |
+
+## 桌面组件
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/showcase/desktop-dark.jpg">
+  <img src="docs/assets/showcase/desktop-light.jpg" width="100%" alt="从左到右为带温度、CPU 和内存曲线的置顶小窗，三项仪表组成的系统卡片，以及显示上下行速率的网络卡片。">
+</picture>
+
+**置顶小窗**适合在编译、渲染或导出时观察变化。点菜单面板右上角的图钉，温度、CPU 和内存折线会按秒更新。
+
+**桌面卡片**在「监控窗口 → 桌面组件」里添加，每 30 秒更新一次快照。拖动标题或读数可以移动卡片。找不到卡片时，点「找回」让它暂时显示在最前面。
+
+## 数据管理
+
+「运行报告」汇总有采样记录的时段，可以按天查看温度峰值、高负载时长、网络流量和磁盘读写量。「数据管理」可以导出分钟汇总或每日统计 CSV。
+
+- **本地存储**　默认保留 30 天的分钟汇总，日报最多保留 90 天，事件最多保留最近 200 条。数据库容量上限默认 32 MB，可设为 16–1000 MB，按需使用。可选保留时长随容量变化。
+- **进程记录**　默认开启。关闭「记录事件附近的进程与占用」会清除已保存的进程名和占用明细。没有采集到的进程无法事后补录。
+- **停止或清空**　关闭「记录历史数据」会停止写入并保留已有文件。要删除本地历史和当前趋势，请使用清空功能。已导出的 CSV 不受影响。
+
+<details>
+<summary>开发与测试</summary>
+
+使用 Swift 6 和 macOS SDK。核心采样、排行与存储在 [MacHealthGuardianCore](Sources/MacHealthGuardianCore)，菜单栏、窗口与交互在 [MacHealthGuardian](Sources/MacHealthGuardian)。应用内桌面卡片与可选的 [WidgetKit 扩展](Widget) 分开实现，后者需要配置签名和 App Group。
+
+```sh
+swift test
+BUILD_UNIVERSAL=1 Scripts/build-app.sh
 ```
 
-推到 GitHub 后可以直接启用 GitHub Pages，发布 `docs/` 目录。
+[测试目录](Tests) 包含采样、历史容量、进程排行、窗口复用和界面渲染用例。设置 `DDQ_LIVE=1` 启用实机测试，`DDQ_STRESS=1` 启用长周期存储测试，`DDQ_SNAPSHOTS` 指定本地界面截图的输出目录。
 
-## 维护文档
-
-设计文档和工程规范在：
-
-```text
-docs/design/README.md
-```
-
-当前包含项目结构、工程规范、测试规范和测试报告模板。
-
-## 本地打包
-
-```bash
-cd /Users/zhanglongxin/Desktop/longxincode/mac-health-guardian
-chmod +x Scripts/build-app.sh Scripts/package-dmg.sh
-Scripts/package-dmg.sh
-```
-
-生成：
-
-```text
-dist/DDQs-Cyber-Thermometer-0.8.2.dmg
-dist/DDQs-Cyber-Thermometer-0.8.2.dmg.sha256
-dist/DDQs-Cyber-Thermometer-0.8.2.app.zip
-dist/DDQs-Cyber-Thermometer-0.8.2.app.zip.sha256
-```
-
-只构建 App：
-
-```bash
-Scripts/build-app.sh
-open "build/动动枪赛博体温计.app"
-```
-
-终端采样：
-
-```bash
-".build/release/MacHealthGuardian" --sample
-```
-
-查看当前 CPU 占用前三名：
-
-```bash
-".build/release/MacHealthGuardian" --top-cpu
-```
-
-## CPU 占用前三名
-
-当前源码已实现此功能，尚未发布到 GitHub Release。
-
-展开菜单后，CPU 占用下方会在约一秒后显示当前占用最高的 3 个进程及百分比，随后每两秒刷新。关闭菜单会停止进程采样。鼠标停在名称上可查看完整进程名和 PID。
-
-排名使用最近采样区间内的 CPU 时间增量，便于排查持续发热的进程。百分比与“活动监视器”一致：100% 表示占满一个逻辑核心，多核进程可超过 100%。它反映 CPU 占用，不代表各进程的独立温度；系统无法读取的进程会跳过。
-
-## 温度说明
-
-Apple Silicon 机器会优先读取系统里的 `PMU tdie` 温度传感器，并取最高核心温度显示。其他机型或读取失败时，会自动尝试本机已安装的命令：
-
-- `osx-cpu-temp`
-- `istats`
-- `smc`
-
-如果直接读取和外部命令都失败，顶栏温度会显示 `--`，但内存和 CPU 仍会正常显示。
-
-## 风扇说明
-
-v0.2.1 起，点击顶栏图标后菜单会显示风扇当前转速。工具会优先读取 AppleSMC 风扇键，失败时尝试 `istats` 或 `smc` 命令。
-
-v0.5.0 修复了 macOS 26.4 / Apple Silicon M5 机型上 AppleSMC 风扇读取结构偏移和 `flt` 浮点解码问题。
-
-部分 Apple Silicon 机型没有风扇，或系统不向普通 App 暴露风扇转速；这时菜单会显示 `无风扇` 或 `未读取`。
-
-## 网络流量说明
-
-v0.7.0 起，顶栏会显示实时下载和上传速率，自动在 `KB/s` 和 `MB/s` 间切换。统计会观察常规网卡和 VPN/隧道接口，例如 `en*`、`utun*`、`ppp*`、`tun*`、`tap*`、`wg*`，因此 VPN 流量也会计入；展示速率会尽量避免把同一条 VPN 流量在物理网卡和隧道接口上重复计算。
-
-v0.7.2 起，顶栏紧凑流量使用固定三位有效数字显示，超过当前单位后自动升到更高单位，例如 `999KB` 显示为 `0.99MB`，`120MB` 显示为 `0.12GB`。
-
-## 快捷入口
-
-v0.8.0 起，点击顶栏图标后菜单顶部提供 3 个快捷网页入口。默认入口为“雪鸡号池用量”，打开 `https://ddq.stats.trytrythisai.com/`。
-
-空入口点击后可填写名称和链接；已有入口可通过“管理快捷入口…”修改或清空。链接会用系统默认浏览器打开。
-
-## 菜单月历
-
-v0.8.2 起，点击顶栏图标后，“内存压力”下方会显示极简月历。月历默认周一开始、周日结束，并支持切换上个月和下个月。
-
-## 应用图标
-
-v0.8.1 起，App 使用项目根目录的 `icon.png` 作为应用图标源图。状态栏顶部小组件仍显示实时指标，不使用应用图标占位。
-
-## 在线升级
-
-v0.3.0 起，点击顶栏图标后可以选择“检查更新…”。工具会读取 GitHub 最新 Release，比对当前版本，显示更新内容。
-
-v0.4.0 起，App 内更新会优先下载 `.app.zip`，校验 SHA256，并在退出当前 App 后自动替换安装、重新打开；如果 Release 没有 zip 更新包，会回退到 DMG 更新流程。
-
-v0.4.1 起，检查更新不再依赖 `api.github.com`，避免 GitHub 匿名 API 频率限制导致 HTTP 403。
-
-如果自动安装因为权限或运行位置失败，工具会打开下载好的更新包，用户仍可手动安装。
-
-## 开机启动
-
-v0.4.0 起，点击顶栏图标后可以勾选“开机启动”。这个设置使用 macOS 登录项能力，不需要额外后台进程。
-
-## 发布到 GitHub
-
-本机需要先登录 GitHub CLI：
-
-```bash
-gh auth login
-```
-
-然后运行：
-
-```bash
-Scripts/publish-github.sh
-```
+</details>
