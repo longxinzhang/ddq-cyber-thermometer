@@ -227,13 +227,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func perform(_ command: MonitorCommand) {
         switch command {
         case .open(let page): show(page)
+        case .detachMenuOverview:
+            if let mode = pop.detachOverview() { present(mode) }
         case .menuOverview:
             if let button = item?.button { presentMenu(.overview, from: button) }
         case .overview: showOverview()
         case .menuOverviewLayout:
             if let button = item?.button { pop.switchOverviewLayout(from: button) }
         case .overviewLayout:
-            if let overview { overview.transition(to: overview.mode == .grid ? .list : .grid) }
+            if let overview {
+                overview.transition(to: overview.mode == .grid ? .list : .grid, keepCorner: true)
+            }
         case .overviewPin:
             let pinned = model.preferences.overviewPinned != true
             model.preferences.overviewPinned = pinned

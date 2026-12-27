@@ -299,4 +299,68 @@ final class PanelTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: MonitorLayout.list.frameKey), saved)
         XCTAssertNil(defaults.string(forKey: MonitorLayout.grid.frameKey))
     }
+
+    @MainActor func testStandaloneButtonClosesOnlyTheOverviewAndRestoresWindowFrame() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["DDQ_LIVE"] == "1", "Aqua test")
+        _ = NSApplication.shared
+        let suite = "DDQ.overview.standalone.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = MonitorModel(defaults: defaults)
+        model.preferences.menuClick = .overview
+        model.rangeSeconds = 300
+        let presenter = MenuPresenter()
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        defer {
+            presenter.dismiss()
+            NSStatusBar.system.removeStatusItem(item)
+        }
+        let anchor = try XCTUnwrap(item.button)
+        anchor.title = "Overview"
+        presenter.track(anchor, model: model)
+        try await waitForAnchor(anchor)
+        XCTAssertNil(presenter.detachOverview())
+
+        let screen = try XCTUnwrap(anchor.window?.screen).visibleFrame
+        let saved = MonitorLayout.list.frame(
+            saved: NSRect(x: screen.minX + 30, y: screen.minY + 30, width: 380, height: 600), anchor: nil,
+            visible: screen)
+        defaults.set(NSStringFromRect(saved), forKey: MonitorLayout.list.frameKey)
+        presenter.present(from: anchor, model: model, mode: .overview)
+        try await Task.sleep(for: .milliseconds(250))
+        let layout = try XCTUnwrap(presenter.detachOverview())
+        XCTAssertEqual(layout, .list)
+        XCTAssertFalse(presenter.isShown)
+        XCTAssertNil(presenter.overviewLayout)
+        XCTAssertNil(presenter.detachOverview())
+        let window = MonitorWindow(model: model, mode: layout)
+        defer { window.close() }
+        XCTAssertEqual(window.frame, saved)
+        XCTAssertEqual(model.rangeSeconds, 300)
+        XCTAssertFalse(model.scanning)
+
+        model.preferences.overviewGrid = true
+        presenter.present(from: anchor, model: model, mode: .overview)
+        try await Task.sleep(for: .milliseconds(250))
+        let expected: MonitorLayout = presenter.overviewLayout?.allowsGrid == true ? .grid : .list
+        let next = try XCTUnwrap(presenter.detachOverview())
+        XCTAssertEqual(next, expected)
+        let gridFrame = MonitorLayout.grid.frame(
+            saved: NSRect(x: screen.minX + 100, y: screen.minY + 70, width: 720, height: 576),
+            anchor: nil, visible: screen)
+        defaults.set(NSStringFromRect(gridFrame), forKey: MonitorLayout.grid.frameKey)
+        window.transition(to: next)
+        XCTAssertEqual(window.mode, expected)
+        if expected == .grid { XCTAssertEqual(window.frame, gridFrame) }
+        XCTAssertNil(presenter.visibleMode)
+        XCTAssertNil(presenter.overviewLayout)
+        XCTAssertEqual(model.preferences.menuClick, .overview)
+        XCTAssertEqual(model.rangeSeconds, 300)
+        XCTAssertFalse(model.scanning)
+
+        presenter.present(from: anchor, model: model, mode: .panel)
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertNil(presenter.detachOverview())
+        XCTAssertEqual(presenter.visibleMode, .panel)
+    }
 }

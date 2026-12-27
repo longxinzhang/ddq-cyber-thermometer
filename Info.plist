@@ -22,9 +22,9 @@
   <key>CFBundleShortVersionString</key>
   <string>0.8.2</string>
   <key>CFBundleVersion</key>
-  <string>20</string>
+  <string>21</string>
   <key>DDQLocalRevision</key>
-  <string>R7</string>
+  <string>R8</string>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
   <key>LSUIElement</key>

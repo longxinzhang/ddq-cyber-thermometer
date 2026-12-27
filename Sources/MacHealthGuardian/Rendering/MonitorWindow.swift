@@ -110,7 +110,7 @@ struct WindowTheme: ViewModifier {
         isReleasedWhenClosed = false
         let base = NSHostingView(rootView: Color.clear.modifier(WindowTheme(model: model)))
         contentView = WindowContainer(host: base, size: mode.size)
-        configure(from: nil)
+        configure()
         attachPage()
     }
     override func close() {
@@ -123,14 +123,16 @@ struct WindowTheme: ViewModifier {
         model.defaults.set(NSStringFromRect(frame), forKey: mode.frameKey)
     }
 
-    func transition(to next: MonitorLayout) {
+    /// An explicit window opening restores that layout's saved frame. Only an
+    /// in-window layout toggle should keep the current upper-right corner.
+    func transition(to next: MonitorLayout, keepCorner: Bool = false) {
         guard mode != next else { return }
         remember()
         let before = mode
         disableScreenUpdatesUntilFlush()
         pages[before]?.removeFromSuperview()
         mode = next
-        configure(from: before)
+        configure(anchored: keepCorner && before != .detail && mode != .detail)
         if next != .detail, (model.preferences.overviewGrid == true) != (next == .grid) {
             model.preferences.overviewGrid = next == .grid
         }
@@ -161,7 +163,7 @@ struct WindowTheme: ViewModifier {
         if isVisible { WindowMotion.reveal(view) }
     }
 
-    private func configure(from previous: MonitorLayout?) {
+    private func configure(anchored: Bool = false) {
         title = mode == .detail ? "赛博体温计" : "简约总览"
         titleVisibility = mode == .detail ? .hidden : .visible
         level = mode != .detail && model.preferences.overviewPinned == true ? .floating : .normal
@@ -180,7 +182,6 @@ struct WindowTheme: ViewModifier {
                 .visibleFrame
         }
         let current = screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? frame
-        let anchored = previous != nil && previous != .detail && mode != .detail
         let target = mode.frame(
             saved: saved, anchor: anchored ? frame : nil, visible: anchored ? current : visible ?? current)
         if target != frame { setFrame(target, display: false) }
@@ -188,6 +189,6 @@ struct WindowTheme: ViewModifier {
     }
 
     func restoreAfterFullScreen() {
-        configure(from: nil)
+        configure()
     }
 }

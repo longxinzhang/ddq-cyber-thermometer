@@ -102,29 +102,35 @@ struct OverviewWindow: View {
             .foregroundStyle(historical ? Color.accentColor : Color.secondary)
     }
     private var header: some View {
-        HStack(spacing: 8) {
+        let compact = popover != nil && !grid
+        return HStack(spacing: compact ? 6 : 8) {
             let level = model.level
             let tint: Color = level == .normal ? Meter.cpu.overviewTint(scheme) : level.color
-            ZStack {
-                RoundedRectangle(cornerRadius: 13, style: .continuous).fill(tint.opacity(0.11))
-                if let face = faces[level] {
-                    Image(nsImage: face).renderingMode(.template).resizable().scaledToFit()
-                        .frame(width: 30, height: 26).foregroundStyle(tint)
-                } else {
-                    Image(systemName: "waveform.path.ecg").font(.title2).foregroundStyle(tint)
+            HStack(spacing: 8) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 13, style: .continuous).fill(tint.opacity(0.11))
+                    if let face = faces[level] {
+                        Image(nsImage: face).renderingMode(.template).resizable().scaledToFit()
+                            .frame(width: 30, height: 26).foregroundStyle(tint)
+                    } else {
+                        Image(systemName: "waveform.path.ecg").font(.title2).foregroundStyle(tint)
+                    }
+                }.frame(width: compact ? 36 : 41, height: compact ? 36 : 41).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(level == .normal ? "系统平稳" : level.title)
+                            .font(.system(size: 16, weight: .semibold, design: .rounded)).lineLimit(1)
+                            .minimumScaleFactor(0.84)
+                        Circle().fill(tint).frame(width: 6, height: 6)
+                    }
+                    Text(Machine.chip + " · " + Machine.physicalMemory.gbText)
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
-            }.frame(width: 41, height: 41).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(level == .normal ? "系统平稳" : level.title)
-                        .font(.system(size: 16, weight: .semibold, design: .rounded)).lineLimit(1)
-                        .minimumScaleFactor(0.84)
-                    Circle().fill(tint).frame(width: 6, height: 6)
+                Spacer(minLength: 1)
+            }.frame(maxHeight: .infinity)
+                .overlay {
+                    if popover == nil { OverviewWindowGrip().help("按住标题拖动窗口") }
                 }
-                Text(Machine.chip + " · " + Machine.physicalMemory.gbText)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-            }
-            Spacer(minLength: 1)
             if grid { interval }
             Button {
                 model.action?(popover == nil ? .overviewLayout : .menuOverviewLayout)
@@ -137,11 +143,18 @@ struct OverviewWindow: View {
                 .disabled(popover?.allowsGrid == false)
             if popover != nil {
                 Button {
-                    model.action?(.overview)
+                    model.action?(.detachMenuOverview)
                 } label: {
-                    Image(systemName: "macwindow").frame(width: 13, height: 16)
-                }.touch(glass: true, radius: 15).help("在独立窗口打开总览，可拖动或置顶")
-                    .accessibilityLabel("在独立窗口打开总览")
+                    HStack(spacing: 5) {
+                        Image(systemName: "macwindow")
+                        Text("独立窗口")
+                    }
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .fixedSize()
+                }.touch(glass: true, radius: 15)
+                    .accessibilityLabel("独立窗口")
+                    .help("收起弹窗，在可移动、可置顶的独立窗口中打开总览")
             } else {
                 let pinned = model.preferences.overviewPinned == true
                 Button {
@@ -157,7 +170,7 @@ struct OverviewWindow: View {
             } label: {
                 HStack(spacing: 4) {
                     Text(grid ? "详细监控" : "详情")
-                    Image(systemName: "arrow.up.right").font(.caption)
+                    if !compact { Image(systemName: "arrow.up.right").font(.caption) }
                 }
             }.touch(glass: true, radius: 15).keyboardShortcut("2", modifiers: .command)
                 .help("返回详细监控")
@@ -238,5 +251,18 @@ struct OverviewCells: Layout {
             let y = bounds.minY + CGFloat(index / columns) * (h + gap)
             child.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: size)
         }
+    }
+}
+
+/// Limit the draggable title area to the standalone window. The segmented
+/// control and the buttons to its right keep their own click targets.
+private struct OverviewWindowGrip: NSViewRepresentable {
+    func makeNSView(context: Context) -> Grip { Grip(frame: .zero) }
+    func updateNSView(_ view: Grip, context: Context) {}
+
+    final class Grip: NSView {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+        override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
     }
 }

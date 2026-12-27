@@ -189,6 +189,14 @@ import SwiftUI
         }
     }
 
+    /// Close before opening the regular window so the two chart hosts never
+    /// crossfade. Use the actual visible layout (narrow screens can fall back to a list).
+    func detachOverview() -> MonitorLayout? {
+        guard visibleMode == .overview, let layout = overviewLayout else { return nil }
+        panel.close()
+        return layout.grid ? .grid : .list
+    }
+
     func dismiss() {
         guard isShown else { return }
         closing = true
