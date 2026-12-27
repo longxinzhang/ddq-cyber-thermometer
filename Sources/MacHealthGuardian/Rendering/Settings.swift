@@ -70,6 +70,7 @@ struct AppearancePage: View {
                 ) { $0 }
             }
         }.padding(16).surface()
+        PanelSettings(model: model)
         SectionBox("布局与材质") {
             row("显示方式") {
                 Segments(entries: BarStyle.allCases, selected: $model.preferences.style) { $0.rawValue }

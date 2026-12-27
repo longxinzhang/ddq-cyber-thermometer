@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 @MainActor enum WindowMotion {
@@ -46,6 +47,7 @@ import SwiftUI
     private var expiry: Task<Void, Never>?
     private var sampling: Task<Void, Never>?
     private var closing = false
+    private var closeDeadline: Task<Void, Never>?
     private var token = 0
     private weak var model: MonitorModel?
     var onClose: (() -> Void)?
@@ -59,19 +61,28 @@ import SwiftUI
     }
 
     private var preparing: Task<Void, Never>?
+    private var clickPreference: AnyCancellable?
+    var hasCachedPanel: Bool { cached != nil }
     func track(_ button: NSStatusBarButton, model: MonitorModel) {
         self.model = model
+        clickPreference = model.$preferences.map(\.menuClick).removeDuplicates().sink { [weak self] click in
+            if click == .overview { self?.releaseIfHidden() }
+        }
         let area = NSTrackingArea(
             rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self,
             userInfo: nil)
         button.addTrackingArea(area)
     }
     @objc func mouseEntered(with event: NSEvent) {
-        guard !panel.isShown, cached == nil else { return }
+        guard model?.screenAwake == true, model?.preferences.menuClick == .panel, !panel.isShown,
+            cached == nil
+        else { return }
         preparing?.cancel()
         preparing = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(60))
-            guard !Task.isCancelled, let self, !self.panel.isShown, self.cached == nil, let model = self.model
+            guard !Task.isCancelled, let self, !self.panel.isShown, self.cached == nil,
+                let model = self.model,
+                model.screenAwake, model.preferences.menuClick == .panel
             else { return }
             _ = self.makeHost(model)
             self.scheduleRelease()
@@ -91,6 +102,7 @@ import SwiftUI
         preparing?.cancel()
         self.model = model
         expiry?.cancel()
+        closeDeadline?.cancel()
         token += 1
         closing = false
         let host = makeHost(model)
@@ -105,7 +117,11 @@ import SwiftUI
         sampling?.cancel()
         sampling = Task { [weak self, weak model] in
             try? await Task.sleep(for: .milliseconds(175))
-            guard !Task.isCancelled, let self, self.token == revision, self.isShown else { return }
+            guard !Task.isCancelled, let self, self.token == revision else { return }
+            guard self.isShown else {
+                self.releaseIfHidden()
+                return
+            }
             model?.setVisible("pop", true)
         }
     }
@@ -121,12 +137,21 @@ import SwiftUI
             panel.close()
             return
         }
-        WindowMotion.animate(for: 0.105) {
-            window.animator().alphaValue = 0
-        } completion: { [weak self] in
+        // A sleeping display can defer the animation completion indefinitely.
+        // Bind both ways of finishing to this close, never to the next opening.
+        let finish: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self, self.token == revision, self.closing else { return }
             self.panel.close()
         }
+        closeDeadline = Task {
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+            finish()
+        }
+        WindowMotion.animate(
+            for: 0.105,
+            {
+                window.animator().alphaValue = 0
+            }, completion: finish)
     }
     func popoverShouldClose(_ popover: NSPopover) -> Bool {
         if WindowMotion.reduced { return true }
@@ -134,6 +159,8 @@ import SwiftUI
         return false
     }
     func popoverDidClose(_ notification: Notification) {
+        closeDeadline?.cancel()
+        closeDeadline = nil
         sampling?.cancel()
         model?.setVisible("pop", false)
         cached?.view.window?.alphaValue = 1
@@ -141,13 +168,23 @@ import SwiftUI
         onClose?()
         scheduleRelease()
     }
+    private func releaseIfHidden() {
+        preparing?.cancel()
+        expiry?.cancel()
+        guard !panel.isShown, cached != nil else { return }
+        panel.contentViewController = nil
+        cached = nil
+    }
     private func scheduleRelease() {
         expiry?.cancel()
+        if model?.preferences.menuClick == .overview || model?.screenAwake == false {
+            releaseIfHidden()
+            return
+        }
         expiry = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled, let self, !self.panel.isShown else { return }
-            self.panel.contentViewController = nil
-            self.cached = nil
+            self.releaseIfHidden()
         }
     }
 }

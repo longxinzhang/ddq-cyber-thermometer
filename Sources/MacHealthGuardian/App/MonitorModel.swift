@@ -26,7 +26,25 @@ final class MonitorModel: ObservableObject {
     }
     private(set) var archive = ArchiveInfo()
     @Published var screen = Screen.metric(.temperature) {
-        didSet { if oldValue != screen { updateProcessDemand() } }
+        didSet {
+            guard oldValue != screen else { return }
+            if chartOverride != nil { chartOverride = nil }
+            updateProcessDemand()
+        }
+    }
+    @Published var chartOverride: Meter?
+
+    // The sidebar and process sampler use the parent page. The chart keeps
+    // the exact metric requested, even when its page is already visible.
+    func selectScreen(_ destination: Screen) {
+        guard case .metric(let key) = destination else {
+            if screen != destination { screen = destination }
+            return
+        }
+        let page = Screen.metric(key.detailGroup)
+        if screen != page { screen = page }
+        let target = key == key.detailGroup ? nil : key
+        if chartOverride != target { chartOverride = target }
     }
     @Published var ranks: [Resource: [Contributor]] = [:]
     @Published var processUnavailable = false
@@ -57,12 +75,24 @@ final class MonitorModel: ObservableObject {
                 || oldValue.mascot != preferences.mascot || oldValue.font != preferences.font
                 || oldValue.backgroundSeconds != preferences.backgroundSeconds
                 || oldValue.restorePin != preferences.restorePin
+                || oldValue.menuClick != preferences.menuClick
                 || oldValue.legacyColumns != preferences.legacyColumns
             {
                 render?()
             }
         }
     }
+    var defaultPanel: PanelLayout {
+        PanelLayout(fanless: snapshot.fan.isFanless, battery: snapshot.hardware.battery != nil)
+    }
+    var panelLayout: PanelLayout { preferences.customPanel ?? defaultPanel }
+
+    func assignPanelMetric(_ metric: Meter, to slot: PanelSlot) {
+        var layout = panelLayout
+        layout.assign(metric, to: slot)
+        if layout != panelLayout { preferences.customPanel = layout }
+    }
+
     private func savePreferences() {
         if let data = try? JSONEncoder().encode(preferences) {
             defaults.set(data, forKey: MonitorSettings.key)

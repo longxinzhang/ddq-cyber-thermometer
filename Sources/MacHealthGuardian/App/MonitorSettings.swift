@@ -18,11 +18,23 @@ enum BarPreset: String, CaseIterable {
     }
 }
 
+enum MenuClick: String, Codable, CaseIterable {
+    case panel, overview
+    var title: String { self == .panel ? "弹出面板" : "简约总览" }
+    var alternate: MenuClick { self == .panel ? .overview : .panel }
+}
+
 struct MonitorSettings: Codable, Equatable {
     var meters = BarPreset.daily.meters
     var style = BarStyle.icon
     var font = 13.0
     var panel = 13.0
+    var customPanel: PanelLayout?
+    private var primaryClick: MenuClick?
+    var menuClick: MenuClick {
+        get { primaryClick ?? .panel }
+        set { primaryClick = newValue == .panel ? nil : newValue }
+    }
     var mascot = true
     var legacyColumns: [Meter]?
     var classicColumns: [Meter] {

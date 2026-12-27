@@ -110,7 +110,7 @@ struct MonitorSidebar: View {
     {
         let active = model.screen == screen
         return Button {
-            model.screen = screen
+            model.selectScreen(screen)
         } label: {
             HStack(spacing: 7) {
                 Image(systemName: symbol).frame(width: 19)

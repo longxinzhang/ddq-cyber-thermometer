@@ -8,7 +8,8 @@ struct Dashboard: View {
             MonitorSidebar(model: model)
             VStack(spacing: 0) {
                 HStack(spacing: 13) {
-                    Text(model.screen.title).font(.system(size: 21, weight: .bold, design: .rounded))
+                    Text(model.chartOverride?.title ?? model.screen.title).font(
+                        .system(size: 21, weight: .bold, design: .rounded))
                     Spacer()
                     Circle().fill(model.level.color).frame(width: 7, height: 7).shadow(
                         color: model.level.color.opacity(0.5), radius: 4)
@@ -101,7 +102,6 @@ struct MetricPage: View {
     @ObservedObject var model: MonitorModel
     let key: Meter
     private var seconds: Int { model.rangeSeconds }
-    @State private var alternate: Meter?
     private var options: [Meter] {
         switch key {
         case .memory: [.memory, .pressure, .swap]
@@ -114,8 +114,8 @@ struct MetricPage: View {
     }
     var body: some View {
         let trace = model.trace(seconds: seconds)
-        let main = alternate ?? key
-        let paired: Meter? = main == .download ? .upload : main == .read ? .write : nil
+        let main = model.chartOverride ?? key
+        let paired = main.pairedMeter
         let samples = TrendSummary(trace, main)
         VStack(spacing: 15) {
             HStack {
@@ -132,7 +132,7 @@ struct MetricPage: View {
                 HStack(spacing: 12) {
                     ForEach(options) { k in
                         Button {
-                            alternate = k
+                            model.chartOverride = k == key ? nil : k
                         } label: {
                             HStack(spacing: 4) {
                                 Circle().fill(k.tint).frame(width: 7, height: 7)

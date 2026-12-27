@@ -190,7 +190,15 @@ final class SurfaceTests: XCTestCase {
             window.close()
         }
         try await capture(MenuPanel(model: model), "menu")
+        try await capture(MenuPanel(model: model, editing: true), "menu-editor-dark")
+        model.assignPanelMetric(.pressure, to: .primary)
+        model.assignPanelMetric(.download, to: .left)
+        model.assignPanelMetric(.read, to: .right)
+        model.preferences.panel = 12
+        try await capture(MenuPanel(model: model), "menu-traffic")
         model.preferences.panel = 15
+        try await capture(MenuPanel(model: model, editing: true), "menu-traffic-editor-dark")
+        model.preferences.customPanel = nil
         try await capture(MenuPanel(model: model), "menu-dark")
         let screens: [(Screen, String)] = [
             (.metric(.cpu), "cpu"), (.device, "device"), (.metric(.power), "power"),

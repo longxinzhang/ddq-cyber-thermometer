@@ -22,7 +22,10 @@ final class StatusImageRenderer {
             fade.duration = 0.16
             button.layer?.add(fade, forKey: "bar-mode")
         }
-        if settings != lastProfile {
+        if settings.style != lastProfile?.style || settings.font != lastProfile?.font
+            || settings.meters != lastProfile?.meters || settings.legacyColumns != lastProfile?.legacyColumns
+            || settings.mascot != lastProfile?.mascot
+        {
             widths.removeAll()
             lastProfile = settings
         }
@@ -37,6 +40,7 @@ final class StatusImageRenderer {
         let description =
             level.title + " · "
             + keys.map { $0.title + " " + $0.display(p[$0]) }.joined(separator: "  ")
+            + "\n单击打开\(settings.menuClick.title) · ⌥ 单击打开\(settings.menuClick.alternate.title) · 右键显示设置"
         let rateKey =
             style == .classic ? ClassicStatus.speed(p[.download]) + ClassicStatus.speed(p[.upload]) : ""
         let signature =

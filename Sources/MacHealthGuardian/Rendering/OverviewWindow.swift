@@ -138,7 +138,7 @@ struct OverviewWindow: View {
             }.touch(glass: true, radius: 15).help(pinned ? "取消置顶" : "置顶总览")
                 .accessibilityLabel(pinned ? "取消置顶" : "置顶总览")
             Button {
-                model.action?(.open(model.screen))
+                model.action?(.open(model.chartOverride.map(Screen.metric) ?? model.screen))
             } label: {
                 HStack(spacing: 4) {
                     Text(grid ? "详细监控" : "详情")
@@ -152,12 +152,12 @@ struct OverviewWindow: View {
     private func rowView(_ key: Meter, _ point: SamplePoint, _ trace: [SamplePoint], _ marker: Date?)
         -> some View
     {
-        let secondary: Meter? = key == .download ? .upload : key == .read ? .write : nil
+        let secondary = key.pairedMeter
         return OverviewMetric(
             key: key, secondary: secondary, point: point, history: trace, marker: marker, grid: grid,
             detail: subtitle(key, point, marker: marker),
             inspect: { id in if inspected != id { inspected = id } },
-            open: { model.action?(.open(.metric(key == .pressure || key == .swap ? .memory : key))) }
+            open: { model.action?(.open(.metric(key))) }
         )
     }
     private func subtitle(_ key: Meter, _ p: SamplePoint, marker: Date?) -> String {

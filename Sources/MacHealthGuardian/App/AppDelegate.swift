@@ -66,6 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     @objc private func screenSleep(_ note: Notification) {
         model.setScreenAwake(false)
+        pop.dismiss()
         updateCadence()
     }
     @objc private func screenWake(_ note: Notification) {
@@ -85,22 +86,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         renderer.apply(to: button, model: model, maximum: min(520, width * 0.28))
     }
     @objc private func togglePanel() {
+        let event = NSApp.currentEvent
+        handleStatusClick(rightClick: event?.type == .rightMouseUp, modifiers: event?.modifierFlags ?? [])
+    }
+    private func handleStatusClick(rightClick: Bool, modifiers: NSEvent.ModifierFlags) {
         guard let button = item?.button else { return }
-        if pop.isShown {
-            pop.dismiss()
-            return
-        }
-        if NSApp.currentEvent?.type == .rightMouseUp {
+        if rightClick || modifiers.contains(.control) {
             show(.appearance)
             return
         }
-        model.loginEnabled = login.isEnabled
-        pop.present(from: button, model: model)
-        updateCadence()
+        let preferred = model.preferences.menuClick
+        let action = modifiers.contains(.option) ? preferred.alternate : preferred
+        switch action {
+        case .panel:
+            if pop.isShown {
+                pop.dismiss()
+            } else {
+                model.loginEnabled = login.isEnabled
+                pop.present(from: button, model: model)
+                updateCadence()
+            }
+        case .overview:
+            if !pop.isShown, let overview, overview.isKeyWindow, !overview.isMiniaturized,
+                !overview.styleMask.contains(.fullScreen)
+            {
+                overview.close()
+            } else {
+                showOverview()
+            }
+        }
     }
     private var grid: Bool { model.preferences.overviewGrid == true }
     private func show(_ screen: Screen) {
-        if screen != model.screen { model.screen = screen }
+        model.selectScreen(screen)
         present(.detail)
     }
     private func showOverview() { present(grid ? .grid : .list) }
