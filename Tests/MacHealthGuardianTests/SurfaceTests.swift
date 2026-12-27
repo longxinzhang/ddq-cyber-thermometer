@@ -122,6 +122,14 @@ final class SurfaceTests: XCTestCase {
         for i in 1...count {
             let sample = await Task.detached { system.sample() }.value
             model.ingest(sample)
+            let chip = sample.hardware.chipTemperature
+            XCTAssertEqual(sample.coreTemperatureC, chip.value)
+            if let sensor = chip.highest {
+                XCTAssertEqual(chip.sensors.map(\.celsius).max(), chip.value)
+                XCTAssertEqual(chip.sensors.count, Set(chip.sensors.map(\.id)).count)
+                XCTAssertEqual(
+                    model.trace(seconds: 60, sensor: sensor.name).last?[.temperature], sensor.celsius)
+            }
             if i < count { try await Task.sleep(for: .milliseconds(live ? 1000 : 1050)) }
             if live && (i % 10 == 0 || i == count) {
                 print(
@@ -230,6 +238,13 @@ final class SurfaceTests: XCTestCase {
         model.preferences.overviewGrid = false
         try await capture(
             MonitorContent(model: model, mode: .detail), "framed-dark", NSSize(width: 930, height: 640))
+        if let sensor = model.snapshot.hardware.chipTemperature.highest {
+            model.inspectSensor(sensor.name)
+            try await capture(
+                MonitorContent(model: model, mode: .detail),
+                "framed-temperature-sensor-min", NSSize(width: 770, height: 548))
+            model.inspectSensor(nil)
+        }
         model.screen = .today
         try await capture(
             MonitorContent(model: model, mode: .detail), "framed-min-dark", NSSize(width: 770, height: 548))

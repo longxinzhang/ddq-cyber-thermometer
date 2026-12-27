@@ -40,6 +40,7 @@ final class StatusImageRenderer {
         let description =
             level.title + " · "
             + keys.map { $0.title + " " + $0.display(p[$0]) }.joined(separator: "  ")
+            + (keys.contains(.temperature) ? "\n" + model.snapshot.hardware.chipTemperature.hint : "")
             + "\n单击打开\(settings.menuClick.title) · ⌥ 单击打开\(settings.menuClick.alternate.title) · 右键显示设置"
         let rateKey =
             style == .classic ? ClassicStatus.speed(p[.download]) + ClassicStatus.speed(p[.upload]) : ""

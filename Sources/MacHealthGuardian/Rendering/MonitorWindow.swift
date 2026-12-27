@@ -129,7 +129,7 @@ struct WindowTheme: ViewModifier {
         guard mode != next else { return }
         remember()
         let before = mode
-        disableScreenUpdatesUntilFlush()
+        if #unavailable(macOS 15) { disableScreenUpdatesUntilFlush() }
         pages[before]?.removeFromSuperview()
         mode = next
         configure(anchored: keepCorner && before != .detail && mode != .detail)

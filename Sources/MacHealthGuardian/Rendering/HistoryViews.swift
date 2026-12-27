@@ -31,7 +31,7 @@ struct DailyPage: View {
                     InfoRow(
                         "CPU 平均 / 峰值", Meter.cpu.display(r.meanCPU) + " / " + Meter.cpu.display(r.peakCPU))
                     InfoRow(
-                        "核心温度平均 / 峰值",
+                        "芯片温度平均 / 峰值",
                         Meter.temperature.display(r.meanTemperature) + " / "
                             + Meter.temperature.display(r.temperature))
                     InfoRow(
@@ -147,7 +147,7 @@ struct TimelinePage: View {
                 }
             }
         }.onAppear { load(model.archive.events.first) }
-            .onChange(of: model.archive.events.first?.id) { _ in
+            .onValueChange(of: model.archive.events.first?.id) { _ in
                 selected = nil
                 load(model.archive.events.first)
             }

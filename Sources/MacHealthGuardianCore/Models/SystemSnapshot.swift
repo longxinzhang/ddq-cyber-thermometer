@@ -53,7 +53,7 @@ public struct SystemSnapshot: Sendable {
     }
 
     public var toolTipText: String {
-        "内存压力 \(memory.pressure.scoreText)  内存 \(memory.usedPercent.percentText)  CPU \(cpuUsage.percentText)  核心温度 \(temperatureText)  \(network.displayText)"
+        "内存压力 \(memory.pressure.scoreText)  内存 \(memory.usedPercent.percentText)  CPU \(cpuUsage.percentText)  芯片温度 \(temperatureText)  \(network.displayText)"
     }
 
     public var summaryText: String {
@@ -66,7 +66,7 @@ public struct SystemSnapshot: Sendable {
             "网络流量: \(network.displayText)",
             "网络接口: \(network.interfaceText)",
             "CPU 占用: \(cpuUsage.percentText)",
-            "核心温度: \(temperatureText)",
+            "芯片温度: \(temperatureText)",
             "风扇转速: \(fan.displayText)",
             "热状态: \(thermalStateText)",
             "CPU 用户/系统: \(hardware.cpu.map { "\($0.user.percentText) / \($0.system.percentText)" } ?? "—") · \(hardware.cores.count) 个核心",

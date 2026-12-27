@@ -34,6 +34,7 @@ public struct HardwareSnapshot: Sendable {
     public internal(set) var cpu: ProcessorBreakdown?
     public internal(set) var cores: [Double] = []
     public internal(set) var gpu: Double?
+    public internal(set) var chipTemperature = ChipTemperature()
     public internal(set) var gpuTemperature: Double?
     public internal(set) var gpuCores: Int?
     public internal(set) var cpuWatts: Double?

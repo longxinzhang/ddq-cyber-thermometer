@@ -66,7 +66,7 @@ struct QuickLinkEditor: View {
         .padding(.horizontal, 18).padding(.top, 34).padding(.bottom, 15)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .ignoresSafeArea()
-        .onChange(of: Self.height(count: rows.count, editing: editing)) { fit($0) }
+        .onValueChange(of: Self.height(count: rows.count, editing: editing)) { fit($0) }
         .alert(
             "删除快捷入口？",
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
@@ -117,7 +117,7 @@ struct QuickLinkEditor: View {
                     }.padding(.vertical, 2).padding(.horizontal, 1)
                 }
                 .onAppear { reveal(proxy) }
-                .onChange(of: focusRow) { _ in reveal(proxy) }
+                .onValueChange(of: focusRow) { _ in reveal(proxy) }
             }
         }
         Label("菜单栏会同步入口顺序，点击入口才会打开网页。", systemImage: "menubar.rectangle")

@@ -6,7 +6,7 @@ public enum Meter: String, Codable, CaseIterable, Sendable, Identifiable {
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .temperature: "核心温度"
+        case .temperature: "芯片温度"
         case .cpu: "CPU 占用"
         case .memory: "内存占用"
         case .pressure: "内存压力"
@@ -81,21 +81,38 @@ public struct SamplePoint: Sendable, Identifiable, Equatable {
 
 /// A fixed-capacity queue. Evicted slots cannot keep old snapshots alive.
 public struct SampleWindow: Sendable {
-    private var storage: [SamplePoint?]
+    // Reuse the same ordered labels until a sensor appears, disappears or
+    // changes position. Only a dense vector of values is new on each tick.
+    private struct Frame: Sendable {
+        let point: SamplePoint
+        let names: [String]
+        let readings: [Double]
+
+        func sample(for sensor: String) -> SamplePoint {
+            let value = names.firstIndex(of: sensor).map { readings[$0] }
+            return SamplePoint(
+                time: point.time, uptime: point.uptime, gap: point.gap,
+                values: value.map { [.temperature: $0] } ?? [:])
+        }
+    }
+    private var storage: [Frame?]
     private var cursor = 0
+    private var names: [String] = []
     public init(capacity: Int = 901) { storage = Array(repeating: nil, count: max(1, capacity)) }
-    public mutating func add(_ p: SamplePoint) {
-        storage[cursor] = p
+    public mutating func add(_ p: SamplePoint, sensors: [TemperatureSensor] = []) {
+        if !names.elementsEqual(sensors, by: { $0 == $1.name }) { names = sensors.map(\.name) }
+        storage[cursor] = Frame(point: p, names: names, readings: sensors.map(\.celsius))
         cursor = (cursor + 1) % storage.count
     }
-    public func recent(seconds: Int) -> [SamplePoint] {
-        guard let last = storage[(cursor + storage.count - 1) % storage.count] else { return [] }
+    public func recent(seconds: Int, sensor: String? = nil) -> [SamplePoint] {
+        guard let last = storage[(cursor + storage.count - 1) % storage.count]?.point else { return [] }
         var points = [SamplePoint]()
         for i in 1...storage.count {
-            guard let p = storage[(cursor + storage.count - i) % storage.count],
-                last.time.timeIntervalSince(p.time) <= Double(seconds), p.time <= last.time
+            guard let frame = storage[(cursor + storage.count - i) % storage.count],
+                last.time.timeIntervalSince(frame.point.time) <= Double(seconds),
+                frame.point.time <= last.time
             else { break }
-            points.append(p)
+            points.append(sensor.map { frame.sample(for: $0) } ?? frame.point)
         }
         points.reverse()
         return points

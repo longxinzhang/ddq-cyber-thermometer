@@ -14,18 +14,27 @@ final class TemperatureReader: @unchecked Sendable {
 
     var gpuTemperature: Double? { appleSiliconReader.gpuTemperature }
 
-    func read() -> Double? {
-        if let temperature = appleSiliconReader.readCoreTemperature() {
-            return temperature
-        }
+    func read(refresh: Bool = false) -> ChipTemperature {
+        Self.resolve(
+            hid: appleSiliconReader.readSensors(refresh: refresh),
+            smc: { self.smc?.readNumeric($0) }, command: readCommand)
+    }
 
-        if let t = ["TC0P", "TC0D", "TC0E", "TC0F", "TC0H"].compactMap({ smc?.readNumeric($0) }).filter({
-            (10...130).contains($0)
-        }).max() {
-            return t
+    static func resolve(
+        hid sensors: [TemperatureSensor], smc: (String) -> Double?,
+        command: () -> Double?
+    ) -> ChipTemperature {
+        if !sensors.isEmpty { return ChipTemperature(source: .hid, sensors: sensors) }
+
+        let smcSensors = ["TC0P", "TC0D", "TC0E", "TC0F", "TC0H"].compactMap { key in
+            smc(key).flatMap { TemperatureSensor(name: key, celsius: $0) }
         }
+        if !smcSensors.isEmpty { return ChipTemperature(source: .smc, sensors: smcSensors) }
+        return ChipTemperature(commandReading: command())
+    }
+
+    private func readCommand() -> Double? {
         guard let command else { return nil }
-
         switch command {
         case .osxCPUTemp(let path):
             return Self.lastReasonableNumber(in: shell.run(path, []))

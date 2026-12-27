@@ -36,7 +36,11 @@ struct PanelMetrics: View {
                 content
             }
             .buttonStyle(.plain)
-            .help("查看\(key.panelName)详情，右键更换指标")
+            .help(
+                key == .temperature
+                    ? model.snapshot.hardware.chipTemperature.hint + "\n点击查看测点，右键更换指标"
+                    : "查看\(key.panelName)详情，右键更换指标"
+            )
             .contextMenu {
                 Text("更换\(slot.title)指标")
                 PanelChoices(model: model, slot: slot)

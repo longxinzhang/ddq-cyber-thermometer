@@ -238,6 +238,17 @@ struct TouchStyle: ButtonStyle {
 }
 
 extension View {
+    @ViewBuilder
+    func onValueChange<Value: Equatable>(of value: Value, perform action: @escaping (Value) -> Void)
+        -> some View
+    {
+        if #available(macOS 14, *) {
+            onChange(of: value) { _, current in action(current) }
+        } else {
+            onChange(of: value, perform: action)
+        }
+    }
+
     func surface(_ color: Color = .clear, radius: CGFloat = 16) -> some View {
         modifier(SurfaceStyle(tint: color, radius: radius))
     }

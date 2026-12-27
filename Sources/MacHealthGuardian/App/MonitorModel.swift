@@ -29,14 +29,28 @@ final class MonitorModel: ObservableObject {
         didSet {
             guard oldValue != screen else { return }
             if chartOverride != nil { chartOverride = nil }
+            if selectedSensor != nil { inspectSensor(nil) }
             updateProcessDemand()
         }
     }
     @Published var chartOverride: Meter?
+    @Published private(set) var selectedSensor: String?
+
+    func inspectSensor(_ name: String?) {
+        guard name != selectedSensor else { return }
+        if let name {
+            guard screen == .metric(.temperature),
+                snapshot.hardware.chipTemperature.sensors.contains(where: { $0.name == name })
+            else { return }
+        }
+        sensorTrace = nil
+        selectedSensor = name
+    }
 
     // The sidebar and process sampler use the parent page. The chart keeps
     // the exact metric requested, even when its page is already visible.
     func selectScreen(_ destination: Screen) {
+        if selectedSensor != nil { inspectSensor(nil) }
         guard case .metric(let key) = destination else {
             if screen != destination { screen = destination }
             return
@@ -102,9 +116,16 @@ final class MonitorModel: ObservableObject {
     private(set) var level = LoadLevel.normal
     private var points = SampleWindow()
     private var traces: [Int: [SamplePoint]] = [:]
+    private var sensorTrace: (name: String, seconds: Int, samples: [SamplePoint])?
 
     // Share immutable buffers across all windows for the current sample.
-    func trace(seconds: Int) -> [SamplePoint] {
+    func trace(seconds: Int, sensor: String? = nil) -> [SamplePoint] {
+        if let sensor {
+            if let last = sensorTrace, last.name == sensor, last.seconds == seconds { return last.samples }
+            let samples = points.recent(seconds: seconds, sensor: sensor)
+            sensorTrace = (sensor, seconds, samples)
+            return samples
+        }
         if let existing = traces[seconds] { return existing }
         let result = points.recent(seconds: seconds)
         if Self.periods.contains(seconds) { traces[seconds] = result }
@@ -199,7 +220,8 @@ final class MonitorModel: ObservableObject {
         if screenAwake { objectWillChange.send() }
         traces.removeAll(keepingCapacity: true)
         point = p
-        points.add(p)
+        sensorTrace = nil
+        points.add(p, sensors: s.hardware.chipTemperature.sensors)
         level = state
         snapshot = s
         let low =
@@ -284,8 +306,10 @@ final class MonitorModel: ObservableObject {
     }
     func clear() {
         cancelCapture()
+        inspectSensor(nil)
         points = SampleWindow()
         traces.removeAll()
+        sensorTrace = nil
         samples = []
         archive = ArchiveInfo()
         worker.invalidateExport()

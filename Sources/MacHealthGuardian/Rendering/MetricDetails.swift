@@ -12,7 +12,7 @@ struct MetricDetails: View {
             HStack(alignment: .top, spacing: 13) {
                 SectionBox("散热情况") {
                     InfoRow("热状态", s.thermalStateText.replacingOccurrences(of: "热状态", with: ""))
-                    InfoRow("核心温度", s.temperatureText)
+                    InfoRow("芯片温度", s.temperatureText)
                     InfoRow("GPU 温度", Meter.gpuTemperature.display(h.gpuTemperature))
                     InfoRow("风扇", s.fan.displayText)
                 }

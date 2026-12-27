@@ -27,6 +27,7 @@ struct Trend: View {
     let meter: Meter
     var secondary: Meter? = nil
     var detailed = false
+    var sensorName: String?
     var ink: Color?
     var comparison: Color?
     var marker: SamplePoint?
@@ -87,8 +88,9 @@ struct Trend: View {
                 if detailed, let date = hoveredSample, let near = points.first(where: { $0.time == date }) {
                     let hover = near.time.timeIntervalSince(start) / range * width
                     Rectangle().fill(.secondary.opacity(0.4)).frame(width: 1).offset(x: hover)
-                    let caption =
-                        meter.display(near[meter]) + (secondary.map { " / " + $0.display(near[$0]) } ?? "")
+                    let first =
+                        meter == .temperature ? temperatureDetail(near[meter]) : meter.display(near[meter])
+                    let caption = first + (secondary.map { " / " + $0.display(near[$0]) } ?? "")
                     Text(near.time.timeText + "   " + caption).font(.caption.monospacedDigit()).padding(6)
                         .controlGlass(radius: 9).offset(
                             x: hover > width / 2 ? max(0, hover - 220) : hover + 6)
@@ -108,7 +110,8 @@ struct Trend: View {
             }
         }
         .accessibilityLabel(
-            meter.title + "趋势，最低" + meter.display(summary.low) + "，最高" + meter.display(summary.high))
+            (sensorName ?? meter.title) + "趋势，最低" + meter.display(summary.low) + "，最高"
+                + meter.display(summary.high))
     }
 }
 

@@ -32,10 +32,11 @@ public final class SystemSampler: @unchecked Sendable {
         last = (date, time)
         cpu.read(reset: extra.gap, into: &extra)
         reader.read(elapsed: extra.gap ? nil : dt, into: &extra)
+        extra.chipTemperature = temperatureReader.read(refresh: extra.gap)
         var snapshot = SystemSnapshot(
             memory: memorySampler.sample(at: time, reset: extra.gap),
             network: networkSampler.sample(at: Date(timeIntervalSinceReferenceDate: time), reset: extra.gap),
-            cpuUsage: extra.cpu?.total ?? 0, coreTemperatureC: temperatureReader.read(),
+            cpuUsage: extra.cpu?.total ?? 0, coreTemperatureC: extra.chipTemperature.value,
             fan: fanSpeedReader.read(), thermalState: ProcessInfo.processInfo.thermalState, updatedAt: date
         )
         extra.networkValid = networkSampler.valid

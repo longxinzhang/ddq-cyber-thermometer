@@ -88,7 +88,7 @@ struct OverviewWindow: View {
             .padding(.vertical, grid ? 14 : 10)
             .frame(width: area.size.width, height: area.size.height)
         }
-        .onChange(of: seconds) { _ in inspected = nil }
+        .onValueChange(of: seconds) { _ in inspected = nil }
         .onDisappear { inspected = nil }
     }
 
@@ -192,7 +192,7 @@ struct OverviewWindow: View {
         let h = model.snapshot.hardware
         switch key {
         case .temperature:
-            return p.thermalWarning ? "系统热警告" : marker == nil ? model.snapshot.thermalStateText : "核心温度"
+            return p.thermalWarning ? "系统热警告" : marker == nil ? model.snapshot.thermalStateText : "芯片温度"
         case .cpu:
             if marker == nil, let cpu = h.cpu {
                 return "用户 \(cpu.user.percentText)  ·  系统 \(cpu.system.percentText)"

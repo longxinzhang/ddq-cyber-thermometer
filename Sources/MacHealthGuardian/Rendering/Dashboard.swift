@@ -42,7 +42,8 @@ struct Dashboard: View {
                             content.id(model.screen)
                         }.padding(.bottom, 20).frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .onChange(of: model.screen) { _ in proxy.scrollTo("top", anchor: .top) }
+                    .onValueChange(of: model.screen) { _ in proxy.scrollTo("top", anchor: .top) }
+                    .onValueChange(of: model.selectedSensor) { _ in proxy.scrollTo("top", anchor: .top) }
                 }
                 if !model.notice.isEmpty {
                     HStack {
@@ -113,18 +114,15 @@ struct MetricPage: View {
         }
     }
     var body: some View {
-        let trace = model.trace(seconds: seconds)
         let main = model.chartOverride ?? key
+        let sensor = main == .temperature ? model.selectedSensor : nil
+        let trace = model.trace(seconds: seconds, sensor: sensor)
         let paired = main.pairedMeter
         let samples = TrendSummary(trace, main)
         VStack(spacing: 15) {
             HStack {
-                MetricLabel(meter: main).foregroundStyle(.secondary)
-                Text(main.display(model.point[main])).font(
-                    .system(size: 27, weight: .semibold, design: .rounded)
-                )
-                .monospacedDigit()
-                Spacer()
+                heading(main, sensor: sensor, current: trace.last?[main])
+                Spacer(minLength: 2)
                 Segments(entries: MonitorModel.periods, selected: $model.rangeSeconds) { "\($0/60) 分钟" }
                     .frame(width: 218)
             }
@@ -148,23 +146,52 @@ struct MetricPage: View {
                 }
             }
             VStack(spacing: 7) {
-                Trend(points: trace, meter: main, secondary: paired, detailed: true).frame(height: 151)
+                Trend(points: trace, meter: main, secondary: paired, detailed: true, sensorName: sensor)
+                    .frame(height: 151)
                 HStack {
                     Text(trace.first?.time.timeText ?? "—")
                     Spacer()
                     Text(trace.last?.time.timeText ?? "—")
                 }.foregroundStyle(.secondary).font(.caption).monospacedDigit()
             }
-            HStack(spacing: 18) {
-                InfoRow("最低", main.display(samples.low))
-                Divider()
-                InfoRow(
-                    "平均", main.display(samples.average))
-                Divider()
-                InfoRow("最高", main.display(samples.high))
-            }.padding(12).background(main.tint.opacity(0.065), in: RoundedRectangle(cornerRadius: 12))
+            statistics(main, samples)
         }.padding(17).surface(main.tint, radius: 20)
+        if key == .temperature {
+            TemperatureSensors(model: model)
+        }
         MetricDetails(model: model, key: key)
+    }
+
+    @ViewBuilder private func heading(_ main: Meter, sensor: String?, current: Double?) -> some View {
+        if let sensor {
+            Button {
+                model.inspectSensor(nil)
+            } label: {
+                Label("返回", systemImage: "chevron.left").font(.callout).fixedSize()
+            }.touch(glass: true, radius: 15).help("返回芯片温度曲线").accessibilityLabel("返回芯片温度曲线")
+            Text(sensor).lineLimit(1).truncationMode(.middle).help(sensor)
+            Text(temperatureDetail(current)).font(
+                .system(size: 22, weight: .semibold, design: .rounded)
+            ).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+        } else {
+            MetricLabel(meter: main).foregroundStyle(.secondary)
+            Text(main.display(model.point[main])).font(
+                .system(size: 27, weight: .semibold, design: .rounded)
+            )
+            .monospacedDigit()
+        }
+    }
+
+    private func statistics(_ main: Meter, _ summary: TrendSummary) -> some View {
+        let isChip = main == .temperature
+        func display(_ value: Double?) -> String { isChip ? temperatureDetail(value) : main.display(value) }
+        return HStack(spacing: 18) {
+            InfoRow(isChip ? "区间最低" : "最低", display(summary.low))
+            Divider()
+            InfoRow(isChip ? "区间平均" : "平均", display(summary.average))
+            Divider()
+            InfoRow(isChip ? "区间最高" : "最高", display(summary.high))
+        }.padding(12).background(main.tint.opacity(0.065), in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
