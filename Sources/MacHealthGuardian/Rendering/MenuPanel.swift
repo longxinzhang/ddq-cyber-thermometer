@@ -59,7 +59,7 @@ struct MenuPanel: View {
                         Image(systemName: "slider.horizontal.3")
                     }.touch(glass: true, radius: 15).help("字号、指标与样式")
                     Menu {
-                        Button("简约总览") { model.action?(.overview) }.keyboardShortcut("1")
+                        Button("简约总览") { model.action?(.menuOverview) }.keyboardShortcut("1")
                         Button("刚才卡了 · 标记") { model.bookmark() }
                         Button("本机信息") { model.action?(.open(.device)) }
                         Button("桌面组件") { model.action?(.open(.widgets)) }
@@ -107,7 +107,7 @@ struct MenuPanel: View {
                     }.foregroundStyle(pane == 2 ? Color.accentColor : Color.secondary)
                     Spacer(minLength: 0)
                     Button {
-                        model.action?(.overview)
+                        model.action?(.menuOverview)
                     } label: {
                         Label("总览", systemImage: "rectangle.split.2x2").padding(5)
                     }.help("简约总览").accessibilityLabel("简约总览")

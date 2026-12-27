@@ -169,6 +169,24 @@ final class PanelTests: XCTestCase {
         let button = try XCTUnwrap(bar.button)
         button.title = "Test"
         presenter.track(button, model: model)
+        try await waitForAnchor(button)
+        presenter.present(from: button, model: model)
+        try await Task.sleep(for: .milliseconds(210))
+        XCTAssertTrue(presenter.isShown)
+        presenter.dismiss()
+        presenter.present(from: button, model: model)
+        try await Task.sleep(for: .milliseconds(310))
+        XCTAssertTrue(presenter.isShown)
+        XCTAssertTrue(model.scanning)
+        presenter.dismiss()
+        XCTAssertFalse(model.scanning)
+        try await Task.sleep(for: .milliseconds(350))
+        XCTAssertFalse(presenter.isShown)
+        XCTAssertFalse(presenter.hasCachedPanel)
+        XCTAssertFalse(model.scanning)
+    }
+
+    @MainActor private func waitForAnchor(_ button: NSStatusBarButton) async throws {
         // Wait through the status item's insertion animation. Its nonempty frame can
         // still move during the first ticks, causing AppKit to dismiss a transient popover.
         var stableFrames = 0
@@ -185,19 +203,100 @@ final class PanelTests: XCTestCase {
             if stableFrames == 9 { break }
         }
         XCTAssertEqual(stableFrames, 9)
-        presenter.present(from: button, model: model)
-        try await Task.sleep(for: .milliseconds(210))
-        XCTAssertTrue(presenter.isShown)
-        presenter.dismiss()
-        presenter.present(from: button, model: model)
-        try await Task.sleep(for: .milliseconds(310))
-        XCTAssertTrue(presenter.isShown)
+    }
+    func testOverviewFitsTheClickedDisplayWithoutMovingWindowFrames() {
+        let screen = NSRect(x: -1280, y: 40, width: 1280, height: 685)
+        let button = NSRect(x: -1190, y: 725, width: 155, height: 26)
+        let list = StatusOverviewLayout(grid: false, button: button, visible: screen)
+        XCTAssertEqual(list.size.width, 370)
+        XCTAssertEqual(list.size.height, 649)
+        XCTAssertEqual(list.contentSize, list.size)
+        let grid = StatusOverviewLayout(grid: true, button: button, visible: screen)
+        XCTAssertTrue(grid.grid)
+        XCTAssertEqual(grid.size, NSSize(width: 740, height: 568))
+        let narrow = StatusOverviewLayout(
+            grid: true, button: button,
+            visible: NSRect(x: -1280, y: 300, width: 610, height: 425))
+        XCTAssertFalse(narrow.grid)
+        XCTAssertFalse(narrow.allowsGrid)
+        XCTAssertLessThan(narrow.size.height, 425)
+        XCTAssertEqual(narrow.contentSize.height, OverviewWindow.minimum(grid: false).height)
+    }
+
+    @MainActor func testStatusOverviewAnchorAndRelease() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["DDQ_LIVE"] == "1", "Aqua test")
+        _ = NSApplication.shared
+        let suite = "DDQ.overview.popover.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let saved = NSStringFromRect(NSRect(x: 100, y: 120, width: 445, height: 630))
+        defaults.set(saved, forKey: MonitorLayout.list.frameKey)
+        let model = MonitorModel(defaults: defaults)
+        model.preferences.menuClick = .overview
+        model.rangeSeconds = 300
+        let presenter = MenuPresenter()
+        let bar = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        defer {
+            presenter.dismiss()
+            NSStatusBar.system.removeStatusItem(bar)
+        }
+        let button = try XCTUnwrap(bar.button)
+        button.title = "Overview"
+        presenter.track(button, model: model)
+        try await waitForAnchor(button)
+        let window = try XCTUnwrap(button.window)
+        let visible = try XCTUnwrap(window.screen).visibleFrame
+        func checkAnchor() throws {
+            let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
+            let frame = try XCTUnwrap(presenter.presentedFrame)
+            let layout = try XCTUnwrap(presenter.overviewLayout)
+            let content = try XCTUnwrap(presenter.presentedContentSize)
+            XCTAssertEqual(content.width, layout.size.width, accuracy: 1)
+            XCTAssertEqual(content.height, layout.size.height, accuracy: 1)
+            if anchor.midX - frame.width / 2 >= visible.minX + 8,
+                anchor.midX + frame.width / 2 <= visible.maxX - 8
+            {
+                XCTAssertEqual(frame.midX, anchor.midX, accuracy: 2)
+            }
+            XCTAssertTrue(frame.minX <= anchor.midX && anchor.midX <= frame.maxX)
+            XCTAssertLessThanOrEqual(abs(frame.maxY - anchor.minY), 12)
+            XCTAssertGreaterThanOrEqual(frame.minY, visible.minY - 2)
+            XCTAssertGreaterThanOrEqual(frame.width, layout.size.width - 2)
+            XCTAssertLessThanOrEqual(frame.width, layout.size.width + 44)
+            XCTAssertGreaterThanOrEqual(frame.height, layout.size.height - 2)
+            XCTAssertLessThanOrEqual(frame.height, layout.size.height + 36)
+            XCTAssertEqual(presenter.visibleMode, .overview)
+            XCTAssertFalse(presenter.hasCachedPanel)
+            XCTAssertFalse(model.scanning)
+            XCTAssertEqual(model.rangeSeconds, 300)
+        }
+        presenter.present(from: button, model: model, mode: .overview)
+        try await Task.sleep(for: .milliseconds(265))
+        try checkAnchor()
+        XCTAssertEqual(presenter.overviewLayout?.grid, false)
+        button.title = "Overview · 54°C · 65%"
+        try await Task.sleep(for: .milliseconds(490))
+        try checkAnchor()
+        if presenter.overviewLayout?.allowsGrid == true {
+            presenter.switchOverviewLayout(from: button)
+            try await Task.sleep(for: .milliseconds(310))
+            try checkAnchor()
+            XCTAssertEqual(model.preferences.overviewGrid, true)
+        }
+        presenter.present(from: button, model: model, mode: .panel)
+        try await Task.sleep(for: .milliseconds(320))
+        XCTAssertEqual(presenter.visibleMode, .panel)
+        XCTAssertEqual(try XCTUnwrap(presenter.presentedContentSize).width, 368, accuracy: 1)
         XCTAssertTrue(model.scanning)
+        presenter.present(from: button, model: model, mode: .overview)
+        try await Task.sleep(for: .milliseconds(280))
+        try checkAnchor()
         presenter.dismiss()
-        XCTAssertFalse(model.scanning)
-        try await Task.sleep(for: .milliseconds(350))
-        XCTAssertFalse(presenter.isShown)
+        try await Task.sleep(for: .milliseconds(340))
+        XCTAssertNil(presenter.visibleMode)
+        XCTAssertNil(presenter.overviewLayout)
         XCTAssertFalse(presenter.hasCachedPanel)
-        XCTAssertFalse(model.scanning)
+        XCTAssertEqual(defaults.string(forKey: MonitorLayout.list.frameKey), saved)
+        XCTAssertNil(defaults.string(forKey: MonitorLayout.grid.frameKey))
     }
 }

@@ -131,8 +131,10 @@ enum Screen: Hashable {
 }
 
 enum MonitorCommand {
-    case showTile(Bool), pinTile(Bool), open(Screen), overview, overviewLayout, overviewPin, pin, widget(
-        Bool), closePin, quit, update,
+    case showTile(Bool), pinTile(Bool), open(Screen), menuOverview, menuOverviewLayout, overview,
+        overviewLayout, overviewPin,
+        pin, widget(
+            Bool), closePin, quit, update,
         login, diagnose, editLinks, openLink(Int),
         refresh
 }

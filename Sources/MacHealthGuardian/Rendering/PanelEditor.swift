@@ -68,7 +68,7 @@ struct PanelSettings: View {
                 Segments(entries: MenuClick.allCases, selected: $model.preferences.menuClick) { $0.title }
                     .frame(maxWidth: 275)
             }
-            Text("按住 ⌥ 单击可临时打开另一种视图。右键始终打开显示设置。")
+            Text("两种视图都会在菜单栏下方展开。⌥ 单击临时切换，右键打开显示设置。")
                 .font(.caption).foregroundStyle(.secondary)
             Divider()
             let layout = model.panelLayout

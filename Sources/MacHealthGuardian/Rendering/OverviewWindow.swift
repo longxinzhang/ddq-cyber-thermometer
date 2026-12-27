@@ -16,10 +16,15 @@ struct OverviewWindow: View {
     @State private var inspected: Date?
     @Environment(\.colorScheme) private var scheme
     let grid: Bool
+    private let popover: StatusOverviewLayout?
     private static let bundledFaces = loadFaces(at: Bundle.main.resourceURL)
-    init(model: MonitorModel, grid: Bool, resources: URL? = Bundle.main.resourceURL) {
+    init(
+        model: MonitorModel, grid: Bool, popover: StatusOverviewLayout? = nil,
+        resources: URL? = Bundle.main.resourceURL
+    ) {
         self.model = model
         self.grid = grid
+        self.popover = popover
         faces = resources == Bundle.main.resourceURL ? Self.bundledFaces : Self.loadFaces(at: resources)
     }
 
@@ -122,21 +127,31 @@ struct OverviewWindow: View {
             Spacer(minLength: 1)
             if grid { interval }
             Button {
-                model.action?(.overviewLayout)
+                model.action?(popover == nil ? .overviewLayout : .menuOverviewLayout)
             } label: {
                 Image(systemName: grid ? "list.bullet" : "square.grid.2x2").id(grid).transition(
                     reduce ? .identity : .opacity.combined(with: .scale(scale: 0.82))
                 ).frame(width: 13, height: 16)
             }.touch(glass: true, radius: 15).help(grid ? "切换为纵向列表" : "切换为九宫格")
                 .accessibilityLabel(grid ? "切换为纵向列表" : "切换为九宫格")
-            let pinned = model.preferences.overviewPinned == true
-            Button {
-                model.action?(.overviewPin)
-            } label: {
-                Image(systemName: pinned ? "pin.fill" : "pin").frame(width: 13, height: 16)
-                    .foregroundStyle(pinned ? Color.accentColor : Color.primary)
-            }.touch(glass: true, radius: 15).help(pinned ? "取消置顶" : "置顶总览")
-                .accessibilityLabel(pinned ? "取消置顶" : "置顶总览")
+                .disabled(popover?.allowsGrid == false)
+            if popover != nil {
+                Button {
+                    model.action?(.overview)
+                } label: {
+                    Image(systemName: "macwindow").frame(width: 13, height: 16)
+                }.touch(glass: true, radius: 15).help("在独立窗口打开总览，可拖动或置顶")
+                    .accessibilityLabel("在独立窗口打开总览")
+            } else {
+                let pinned = model.preferences.overviewPinned == true
+                Button {
+                    model.action?(.overviewPin)
+                } label: {
+                    Image(systemName: pinned ? "pin.fill" : "pin").frame(width: 13, height: 16)
+                        .foregroundStyle(pinned ? Color.accentColor : Color.primary)
+                }.touch(glass: true, radius: 15).help(pinned ? "取消置顶" : "置顶总览")
+                    .accessibilityLabel(pinned ? "取消置顶" : "置顶总览")
+            }
             Button {
                 model.action?(.open(model.chartOverride.map(Screen.metric) ?? model.screen))
             } label: {

@@ -97,31 +97,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         let preferred = model.preferences.menuClick
         let action = modifiers.contains(.option) ? preferred.alternate : preferred
-        switch action {
-        case .panel:
-            if pop.isShown {
-                pop.dismiss()
-            } else {
-                model.loginEnabled = login.isEnabled
-                pop.present(from: button, model: model)
-                updateCadence()
-            }
-        case .overview:
-            if !pop.isShown, let overview, overview.isKeyWindow, !overview.isMiniaturized,
-                !overview.styleMask.contains(.fullScreen)
-            {
-                overview.close()
-            } else {
-                showOverview()
-            }
+        if pop.visibleMode == action {
+            pop.dismiss()
+        } else {
+            presentMenu(action, from: button)
         }
+    }
+    private func presentMenu(_ mode: MenuClick, from button: NSStatusBarButton) {
+        if mode == .panel { model.loginEnabled = login.isEnabled }
+        pop.present(from: button, model: model, mode: mode)
+        updateCadence()
     }
     private var grid: Bool { model.preferences.overviewGrid == true }
     private func show(_ screen: Screen) {
         model.selectScreen(screen)
         present(.detail)
     }
-    private func showOverview() { present(grid ? .grid : .list) }
+    private func showOverview() {
+        present(grid ? .grid : .list)
+    }
 
     private func present(_ mode: MonitorLayout) {
         pop.dismiss()
@@ -233,10 +227,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func perform(_ command: MonitorCommand) {
         switch command {
         case .open(let page): show(page)
+        case .menuOverview:
+            if let button = item?.button { presentMenu(.overview, from: button) }
         case .overview: showOverview()
+        case .menuOverviewLayout:
+            if let button = item?.button { pop.switchOverviewLayout(from: button) }
         case .overviewLayout:
-            let next = !grid
-            overview?.transition(to: next ? .grid : .list)
+            if let overview { overview.transition(to: overview.mode == .grid ? .list : .grid) }
         case .overviewPin:
             let pinned = model.preferences.overviewPinned != true
             model.preferences.overviewPinned = pinned

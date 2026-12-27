@@ -43,7 +43,7 @@ import SwiftUI
 /// keeps its measured layout briefly, then releases both view and controller.
 @MainActor final class MenuPresenter: NSObject, NSPopoverDelegate {
     private let panel = NSPopover()
-    private var cached: NSHostingController<MenuPanel>?
+    private var cached: NSHostingController<StatusContent>?
     private var expiry: Task<Void, Never>?
     private var sampling: Task<Void, Never>?
     private var closing = false
@@ -62,7 +62,12 @@ import SwiftUI
 
     private var preparing: Task<Void, Never>?
     private var clickPreference: AnyCancellable?
-    var hasCachedPanel: Bool { cached != nil }
+    private var buttonResize: AnyCancellable?
+    var hasCachedPanel: Bool { cached?.rootView.mode == .panel }
+    var visibleMode: MenuClick? { isShown ? cached?.rootView.mode : nil }
+    var overviewLayout: StatusOverviewLayout? { cached?.rootView.overview }
+    var presentedFrame: NSRect? { isShown ? cached?.view.window?.frame : nil }
+    var presentedContentSize: NSSize? { isShown ? cached?.view.bounds.size : nil }
     func track(_ button: NSStatusBarButton, model: MonitorModel) {
         self.model = model
         clickPreference = model.$preferences.map(\.menuClick).removeDuplicates().sink { [weak self] click in
@@ -73,6 +78,23 @@ import SwiftUI
             userInfo: nil)
         button.addTrackingArea(area)
     }
+    // AppKit resizes the status item and moves its window in separate passes.
+    // Re-anchor after both settle, and only while a popover is visible.
+    private func follow(_ button: NSStatusBarButton) {
+        guard let window = button.window else { return }
+        button.postsFrameChangedNotifications = true
+        let notifications = NotificationCenter.default
+        buttonResize = notifications.publisher(for: NSView.frameDidChangeNotification, object: button)
+            .merge(with: notifications.publisher(for: NSWindow.didMoveNotification, object: window))
+            .debounce(for: .milliseconds(90), scheduler: RunLoop.main)
+            .sink { [weak self, weak button] _ in
+                guard let self, self.isShown, let button, button.window != nil, !button.bounds.isEmpty else {
+                    return
+                }
+                self.panel.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            }
+    }
+
     @objc func mouseEntered(with event: NSEvent) {
         guard model?.screenAwake == true, model?.preferences.menuClick == .panel, !panel.isShown,
             cached == nil
@@ -89,32 +111,73 @@ import SwiftUI
         }
     }
     @objc func mouseExited(with event: NSEvent) { preparing?.cancel() }
-    private func makeHost(_ model: MonitorModel) -> NSHostingController<MenuPanel> {
-        if let cached { return cached }
-        let host = NSHostingController(rootView: MenuPanel(model: model))
-        host.sizingOptions = [.preferredContentSize, .intrinsicContentSize]
-        cached = host
-        panel.contentViewController = host
-        panel.contentSize = host.view.fittingSize
+    private func makeHost(_ model: MonitorModel, overview: StatusOverviewLayout? = nil)
+        -> NSHostingController<StatusContent>
+    {
+        let content = StatusContent(model: model, overview: overview)
+        let host: NSHostingController<StatusContent>
+        if let cached {
+            if cached.rootView.overview == overview { return cached }
+            host = cached
+            host.rootView = content
+        } else {
+            host = NSHostingController(rootView: content)
+            host.sizingOptions = [.preferredContentSize, .intrinsicContentSize]
+            cached = host
+            panel.contentViewController = host
+        }
+        panel.contentSize = overview?.size ?? host.view.fittingSize
         return host
     }
-    func present(from anchor: NSStatusBarButton, model: MonitorModel) {
+
+    func switchOverviewLayout(from anchor: NSStatusBarButton) {
+        guard visibleMode == .overview, let model, let old = overviewLayout, old.allowsGrid,
+            let next = StatusOverviewLayout.resolve(grid: !old.grid, anchor: anchor)
+        else { return }
+        model.preferences.overviewGrid = next.grid
+        let host = makeHost(model, overview: next)
+        panel.positioningRect = anchor.bounds
+        WindowMotion.reveal(host.view)
+    }
+
+    func present(from anchor: NSStatusBarButton, model: MonitorModel, mode: MenuClick = .panel) {
+        let overview: StatusOverviewLayout?
+        if mode == .overview {
+            guard
+                let layout = StatusOverviewLayout.resolve(
+                    grid: model.preferences.overviewGrid == true, anchor: anchor)
+            else { return }
+            overview = layout
+        } else {
+            overview = nil
+        }
+        let switching = isShown
         preparing?.cancel()
         self.model = model
         expiry?.cancel()
         closeDeadline?.cancel()
+        sampling?.cancel()
         token += 1
         closing = false
-        let host = makeHost(model)
+        if mode == .overview { model.setVisible("pop", false) }
+        let host = makeHost(model, overview: overview)
         if !panel.isShown {
             panel.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        } else {
+            panel.positioningRect = anchor.bounds
         }
-        if let window = host.view.window {
+        if panel.isShown { follow(anchor) }
+        if switching {
+            WindowMotion.reveal(host.view)
+        } else if let window = host.view.window {
             window.alphaValue = WindowMotion.reduced ? 1 : 0.14
             WindowMotion.animate(for: 0.155) { window.animator().alphaValue = 1 }
         }
+        if mode == .overview {
+            if !panel.isShown { releaseIfHidden() }
+            return
+        }
         let revision = token
-        sampling?.cancel()
         sampling = Task { [weak self, weak model] in
             try? await Task.sleep(for: .milliseconds(175))
             guard !Task.isCancelled, let self, self.token == revision else { return }
@@ -159,6 +222,7 @@ import SwiftUI
         return false
     }
     func popoverDidClose(_ notification: Notification) {
+        buttonResize = nil
         closeDeadline?.cancel()
         closeDeadline = nil
         sampling?.cancel()
@@ -177,7 +241,7 @@ import SwiftUI
     }
     private func scheduleRelease() {
         expiry?.cancel()
-        if model?.preferences.menuClick == .overview || model?.screenAwake == false {
+        if overviewLayout != nil || model?.preferences.menuClick == .overview || model?.screenAwake == false {
             releaseIfHidden()
             return
         }
