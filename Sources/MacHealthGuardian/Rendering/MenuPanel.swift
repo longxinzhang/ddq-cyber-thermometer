@@ -16,6 +16,22 @@ struct MenuPanel: View {
         _editing = State(initialValue: editing)
     }
 
+    // These 15 pt SF Symbols have different ink centers. Move the glyph
+    // inside the shared 18 pt label box, leaving the hit area and glass in place.
+    private func headerButton(
+        _ title: String, symbol: String, opticalY: CGFloat, help: String? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .frame(width: 18, height: 18)
+                .offset(y: opticalY)
+        }
+        .touch(glass: true, radius: 15)
+        .accessibilityLabel(title)
+        .help(help ?? title)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
@@ -40,24 +56,20 @@ struct MenuPanel: View {
                         }
                     }
                     Spacer(minLength: 0)
-                    Button {
+                    headerButton(
+                        "编辑面板", symbol: "square.and.pencil", opticalY: -1,
+                        help: "编辑面板 · 更换图表与列表指标"
+                    ) {
                         pane = 0
                         expanded = false
                         editing = true
-                    } label: {
-                        Image(systemName: "square.and.pencil")
-                    }.touch(glass: true, radius: 15)
-                        .accessibilityLabel("编辑面板").help("编辑面板 · 更换图表与列表指标")
-                    Button {
+                    }
+                    headerButton("固定实时小窗", symbol: "pin", opticalY: 1) {
                         model.action?(.pin)
-                    } label: {
-                        Image(systemName: "pin")
-                    }.touch(glass: true, radius: 15).help("固定实时小窗")
-                    Button {
+                    }
+                    headerButton("显示设置", symbol: "slider.horizontal.3", opticalY: -0.5, help: "字号、指标与样式") {
                         model.action?(.open(.appearance))
-                    } label: {
-                        Image(systemName: "slider.horizontal.3")
-                    }.touch(glass: true, radius: 15).help("字号、指标与样式")
+                    }
                     Menu {
                         Button("简约总览") { model.action?(.menuOverview) }.keyboardShortcut("1")
                         Button("刚才卡了 · 标记") { model.bookmark() }
