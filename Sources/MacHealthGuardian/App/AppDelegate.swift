@@ -68,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func configureMenu() {
         menu.delegate = self
 
+        menu.addItem(DownloadsFolderMenuItem())
         configureQuickLinkMenuItems()
         menu.addItem(.separator())
 

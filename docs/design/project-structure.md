@@ -9,6 +9,7 @@ DDQ's Cyber Thermometer，中文名“动动枪赛博体温计”，是一个 ma
 - 在 macOS 顶栏展示内存占用、CPU 占用和核心温度。
 - 鼠标悬停时展示完整指标摘要。
 - 点击菜单查看内存、CPU、核心温度、风扇转速和刷新时间。
+- 菜单顶部提供“打开访达下载文件夹”，每次点击都在 Finder 中新建一个下载窗口。
 - 展开菜单时按需采样 CPU 占用前三名进程，关闭后停止，便于排查发热来源。
 - 支持手动刷新、退出、开机启动设置。
 - 支持从 GitHub Release 检查更新，优先下载 `.app.zip` 自动替换安装，并回退支持 DMG。
@@ -26,6 +27,7 @@ DDQ's Cyber Thermometer，中文名“动动枪赛博体温计”，是一个 ma
 
 ```text
 .
+├── App.entitlements
 ├── Info.plist
 ├── LICENSE
 ├── Package.swift
@@ -89,6 +91,8 @@ App Bundle 元信息。当前 bundle 标识为 `com.dongdongqiang.cyber-thermome
 App target，负责菜单栏应用入口和用户界面相关逻辑：
 
 - `App/`：SwiftUI App 入口、`AppDelegate`、快捷入口设置、菜单月历、CPU 进程列表和命令行模式。
+- `App/DownloadsFolderMenuItem.swift`：菜单顶部的下载文件夹入口，调用窗口创建逻辑并处理错误提示。
+- `App/DownloadsWindowOpener.swift`：通过固定 AppleScript 在 Finder 中新建下载窗口，返回窗口 ID，处理自动化授权、超时和其他 Finder 错误；用途说明在 `Info.plist` 中声明，签名时加载 `App.entitlements`。
 - `Rendering/`：状态栏图像绘制。
 - `Updates/`：更新检查 UI 流程和 ZIP/DMG 安装脚本执行。
 - `LaunchAtLogin/`：通过 `SMAppService.mainApp` 管理开机启动。

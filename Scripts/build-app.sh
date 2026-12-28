@@ -55,7 +55,7 @@ cp "$ICON_FILE" "$APP_DIR/Contents/Resources/AppIcon.icns"
 chmod +x "$APP_DIR/Contents/MacOS/$INTERNAL_NAME"
 
 if command -v codesign >/dev/null 2>&1; then
-  codesign --force --deep --sign - "$APP_DIR" >/dev/null 2>&1
+  codesign --force --deep --sign - --entitlements "$ROOT_DIR/App.entitlements" "$APP_DIR" >/dev/null 2>&1
 fi
 
 echo "Built $PRODUCT_NAME $VERSION"

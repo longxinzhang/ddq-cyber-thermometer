@@ -29,5 +29,7 @@
   <true/>
   <key>NSHighResolutionCapable</key>
   <true/>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>点击“打开访达下载文件夹”时，在访达中新建一个下载文件夹窗口。</string>
 </dict>
 </plist>
