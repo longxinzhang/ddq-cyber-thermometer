@@ -28,19 +28,19 @@ struct AppDiagnosticReport {
             "网络接口: \(snapshot.network.interfaceText)",
             "",
             "CPU 占用: \(snapshot.cpuUsage.percentText)",
-            "核心温度: \(snapshot.temperatureText)",
+            "芯片温度: \(snapshot.temperatureText)",
             "风扇转速: \(snapshot.fan.displayText)",
-            "热状态: \(snapshot.thermalStateText)"
+            "热状态: \(snapshot.thermalStateText)",
         ].joined(separator: "\n")
     }
 
     private static var currentArchitecture: String {
         #if arch(arm64)
-        return "arm64"
+            return "arm64"
         #elseif arch(x86_64)
-        return "x86_64"
+            return "x86_64"
         #else
-        return "unknown"
+            return "unknown"
         #endif
     }
 }

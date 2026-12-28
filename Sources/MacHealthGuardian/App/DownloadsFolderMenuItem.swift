@@ -12,6 +12,10 @@ final class DownloadsFolderMenuItem: NSMenuItem {
     }
 
     @objc private func openDownloads() {
+        Self.open()
+    }
+
+    static func open() {
         do {
             try DownloadsWindowOpener.openNewWindow()
         } catch {

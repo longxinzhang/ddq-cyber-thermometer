@@ -33,15 +33,16 @@ struct SMCKeyData {
     var status: UInt8 = 0
     var data8: UInt8 = 0
     var data32: UInt32 = 0
-    var bytes: (
-        UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8,
-        UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8,
-        UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8,
-        UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8
-    ) = (
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    )
+    var bytes:
+        (
+            UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8,
+            UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8,
+            UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8,
+            UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8
+        ) = (
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+        )
 }
 
 struct SMCValue {
@@ -83,7 +84,7 @@ final class AppleSMCReader: @unchecked Sendable {
         input.data8 = smcCmdReadKeyInfo
 
         guard call(input: &input, output: &output) == KERN_SUCCESS,
-              output.result == 0
+            output.result == 0
         else {
             return nil
         }
@@ -94,7 +95,7 @@ final class AppleSMCReader: @unchecked Sendable {
         output = SMCKeyData()
 
         guard call(input: &input, output: &output) == KERN_SUCCESS,
-              output.result == 0
+            output.result == 0
         else {
             return nil
         }
@@ -127,6 +128,9 @@ final class AppleSMCReader: @unchecked Sendable {
         let bytes = value.bytes
 
         switch value.type {
+        case "sp78":
+            guard bytes.count >= 2 else { return nil }
+            return Double(Int16(bitPattern: (UInt16(bytes[0]) << 8) | UInt16(bytes[1]))) / 256
         case "fpe2":
             guard bytes.count >= 2 else { return nil }
             let raw = (UInt16(bytes[0]) << 8) | UInt16(bytes[1])
@@ -143,10 +147,9 @@ final class AppleSMCReader: @unchecked Sendable {
             return Double((UInt16(bytes[0]) << 8) | UInt16(bytes[1]))
         case "ui32":
             guard bytes.count >= 4 else { return nil }
-            return Double((UInt32(bytes[0]) << 24) |
-                (UInt32(bytes[1]) << 16) |
-                (UInt32(bytes[2]) << 8) |
-                UInt32(bytes[3]))
+            return Double(
+                (UInt32(bytes[0]) << 24) | (UInt32(bytes[1]) << 16) | (UInt32(bytes[2]) << 8)
+                    | UInt32(bytes[3]))
         default:
             return nil
         }
@@ -165,7 +168,7 @@ final class AppleSMCReader: @unchecked Sendable {
             UInt8((value >> 24) & 0xff),
             UInt8((value >> 16) & 0xff),
             UInt8((value >> 8) & 0xff),
-            UInt8(value & 0xff)
+            UInt8(value & 0xff),
         ].filter { $0 != 0 }
         return String(bytes: bytes, encoding: .ascii) ?? "????"
     }

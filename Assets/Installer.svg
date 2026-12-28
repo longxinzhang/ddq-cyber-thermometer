@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="680" height="420" viewBox="0 0 680 420">
+  <title>雪鸡和雪山</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2=".12" y2="1">
+      <stop stop-color="#80c3fe"/><stop offset=".46" stop-color="#c4edff"/>
+      <stop offset=".81" stop-color="#fff9ed"/><stop offset="1" stop-color="#eaf6ff"/>
+    </linearGradient>
+    <radialGradient id="glow"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="snow" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#d4eaff"/>
+    </linearGradient>
+    <linearGradient id="ice"><stop stop-color="#5196f7"/><stop offset="1" stop-color="#126acb"/></linearGradient>
+    <path id="star" d="M0-10Q.8-.9 8 0Q.8.9 0 10Q-.8.9-8 0Q-.8-.9 0-10Z"/>
+    <g id="fir" stroke-linejoin="round">
+      <path d="M-2 0v-12l-19-2 12-16-8-2 12-16-7-1L0-75l12 26-7 1 12 16-8 2 12 16-19 2V0Z"/>
+      <path fill="#f8fdff" d="M0-76l12 25-8-2-4 5-5-4-7 2ZM-9-44l-9 12 12-2 5 4 6-5 12 3-9-12 4 7-8-3-5 4-5-3-7 2ZM-13-25l-9 11 12-2 8 3 7-4 16 3-10-12 4 7-11-3-7 4-6-3-7 2Z"/>
+    </g>
+  </defs>
+  <!-- The central sky stays clear for the two live Finder icons and their labels. -->
+  <path fill="url(#sky)" d="M0 0h680v420H0Z"/>
+  <ellipse cx="315" cy="28" rx="327" ry="200" fill="url(#glow)" opacity=".5"/>
+  <ellipse cx="130" cy="173" rx="188" ry="143" fill="url(#glow)" opacity=".48"/>
+  <ellipse cx="533" cy="191" rx="174" ry="152" fill="url(#glow)" opacity=".39"/>
+  <g fill="white">
+    <path opacity=".45" d="M-5 95Q5 78 30 85q24-24 46 0 22-8 36 10Z"/>
+    <path opacity=".27" d="M557 119q8-10 25-7 10-16 29-9 16-25 45-6 13-8 30 4v18Z"/>
+    <path opacity=".28" d="M-10 193q23-26 50-9 14-4 22 9Z"/>
+    <use xlink:href="#star" transform="translate(88 48) scale(.94)"/>
+    <use xlink:href="#star" transform="translate(104 57) scale(.42)"/>
+    <use xlink:href="#star" transform="translate(584 64) scale(1.08)"/>
+    <use xlink:href="#star" transform="translate(600 49) scale(.55)"/>
+    <use xlink:href="#star" transform="translate(635 222) scale(.9)"/>
+    <use xlink:href="#star" transform="translate(51 233) scale(.7)"/>
+    <circle cx="45" cy="136" r="2.5"/><circle cx="197" cy="56" r="2"/><circle cx="257" cy="128" r="2"/>
+    <circle cx="651" cy="32" r="2.5"/><circle cx="462" cy="27" r="1.8"/><circle cx="635" cy="165" r="2"/>
+    <circle cx="288" cy="245" r="2.5"/><circle cx="410" cy="124" r="2.4"/><circle cx="393" cy="253" r="1.7"/>
+  </g>
+  <!-- A single directional cue instead of a text file or an extra clickable object. -->
+  <g transform="translate(340 188)" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M-29 3h64M19-13L35 3 19 19" fill="none" stroke="#5faced" stroke-opacity=".22" stroke-width="14"/>
+    <path d="M-29 0h64M19-16L35 0 19 16" fill="none" stroke="#fff" stroke-opacity=".93" stroke-width="13"/>
+    <path d="M-29 0h64M19-16L35 0 19 16" fill="none" stroke="url(#ice)" stroke-width="8"/>
+    <circle cx="-47" r="3.5" fill="#67a8fa"/><circle cx="-59" r="2" fill="#92c5fa"/>
+  </g>
+  <!-- Two depths of alpine ridges, fading towards the centre. -->
+  <path fill="#d2eaff" d="M0 305l53-42 86 59 57-25 33 9 52-25 42 20 37-10 65 31 83-20 37 5 77-34 58 39v113H0Z"/>
+  <path fill="#f5fcff" d="M224 309l57-28 42 20-23-3-10 5-11-11-13 9-4-3Z"/>
+  <path fill="#abcef4" d="M0 248l32 18 17-1 78 50 21-8 56 29 29 1 58 36H0Zm680 12-50-20-30 39-20 4-40 31-35 9-41 39h216Z"/>
+  <path fill="#eaf8ff" d="M0 248l32 18 17-1 49 32-45-18-7 7-21-11-25 5Zm680 12-50-20-30 39-20 4-23 18 55-18 12-17 20 20-1-19Z"/>
+  <path fill="#84b7e2" d="M0 280q49 27 113 47t108 26l-4 57H0Zm680 0q-50 12-85 38-36 14-104 28l-40 66h229Z"/>
+  <g fill="#78b2e2">
+    <use xlink:href="#fir" transform="translate(13 324) scale(.62)"/>
+    <use xlink:href="#fir" transform="translate(44 344) scale(.76)"/>
+    <use xlink:href="#fir" transform="translate(85 344) scale(.49)"/>
+    <use xlink:href="#fir" transform="translate(608 345) scale(.67)"/>
+    <use xlink:href="#fir" transform="translate(656 323) scale(.56)"/>
+  </g>
+  <path fill="url(#snow)" d="M0 315q77 8 162 28c101 24 203-38 311-17 55 10 118 4 207-23v117H0Z"/>
+  <path fill="#c7e5fd" d="M0 359c164-71 217 1 358-14q142-18 322-4v79H0Z"/>
+  <path fill="url(#snow)" d="M0 344c171-45 230 72 406 19q130-38 274-30v87H0Z"/>
+  <g fill="#438cbd">
+    <use xlink:href="#fir" transform="translate(64 395) scale(1.25)"/>
+    <use xlink:href="#fir" transform="translate(110 380) scale(.77)"/>
+    <use xlink:href="#fir" transform="translate(635 388) scale(1.22)"/>
+  </g>
+  <g fill="#266a9e">
+    <use xlink:href="#fir" transform="translate(12 411) scale(1.56)"/>
+    <use xlink:href="#fir" transform="translate(676 418) scale(1.6)"/>
+  </g>
+  <path fill="#edfaff" d="M0 379q81-14 208 3t251-1q120-30 221-5v44H0Z"/>
+  <!-- The scarf, crest and sleepy eyes echo the app icon. -->
+  <g transform="translate(473 344) rotate(-8)" stroke="#243450" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path fill="#ef5565" d="M-24 12q-15 5-38-3l2 12-5 6q21 9 43-1Z"/>
+    <path fill="none" stroke="#ffb692" stroke-width="4" d="m-53 14-2 13m9-12-1 13"/>
+    <path fill="#fffdf7" d="M-25 19q-16 17-9 42h66q8-20-9-43Z"/>
+    <path fill="#f54b5d" d="M-29 14q28 8 56 0 7 5 2 13-27 10-59-1-5-7 1-12Z"/>
+    <path fill="none" stroke="#ffc2a4" stroke-width="3.5" d="m-18 19-1 8m10-6v8m21-8 1 8m7-10 2 7"/>
+    <path fill="#fffdf7" d="M-35 1q-3-31 27-35 11-1 17-7 5 1 2 8 14 0 14 8l-6 1q18 7 15 26l5 8-7-1 1 6-7-2q-23 14-51 0l-8 2 1-6-8 1Z"/>
+    <path fill="none" stroke="#744f53" stroke-width="2.8" d="M-24-13q3-5 8-4m23-2q5 5 12 3"/>
+    <path fill="#223055" d="M-24-6h13Q-18 9-24-6ZM6-6h13Q12 9 6-6Z"/>
+    <path fill="#ffc348" stroke-width="1.65" d="M-9 2q6-5 12 0-6 11-12 0Z"/>
+    <path fill="none" stroke-width="1.35" d="M-8 2h10"/>
+    <g fill="#ffac96" stroke="none">
+      <ellipse cx="-23" cy="5" rx="5" ry="2.7"/><ellipse cx="18" cy="5" rx="5" ry="2.7"/>
+    </g>
+    <g transform="translate(38 5) rotate(20)">
+      <path fill="white" d="M-5 15v-32a5 5 0 0 1 10 0v32a9 9 0 1 1-10 0Z"/>
+      <path fill="none" stroke="#ff695b" stroke-width="4" d="M0-10v30"/>
+      <circle cy="22" r="5.8" stroke="none" fill="#ff695b"/>
+      <path stroke-width="1.5" d="M2-7h2M1 0h3M2 6h2"/>
+    </g>
+    <path fill="#fffdf7" d="M8 34q17-17 25-13 9 9-12 18"/>
+    <path fill="none" stroke="#5b9fd2" stroke-width="2.8" d="m42-30 3-7m4 12 7-4"/>
+  </g>
+  <path fill="#cbe8fe" d="M0 411c86-44 175-14 272-10 120 7 209-42 283-16q54 19 125-1v36H0Z"/>
+  <path fill="#f9fdff" d="M0 398q97-31 199-3c130 34 222-22 318-3q66 15 163-7v35H0Z"/>
+  <g fill="white">
+    <use xlink:href="#star" transform="translate(144 333) scale(.75)"/>
+    <use xlink:href="#star" transform="translate(387 353) scale(.85)"/>
+    <use xlink:href="#star" transform="translate(555 316) scale(.68)"/>
+  </g>
+</svg>

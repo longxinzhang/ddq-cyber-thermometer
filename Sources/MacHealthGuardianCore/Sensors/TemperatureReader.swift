@@ -1,6 +1,7 @@
 import Foundation
 
 final class TemperatureReader: @unchecked Sendable {
+    private let smc = AppleSMCReader()
     private let shell: Shell
     private let appleSiliconReader: AppleSiliconTemperatureReader
     private let command: TemperatureCommand?
@@ -11,13 +12,29 @@ final class TemperatureReader: @unchecked Sendable {
         self.command = TemperatureCommand.detect(shell: shell)
     }
 
-    func read() -> Double? {
-        if let temperature = appleSiliconReader.readCoreTemperature() {
-            return temperature
+    var gpuTemperature: Double? { appleSiliconReader.gpuTemperature }
+
+    func read(refresh: Bool = false) -> ChipTemperature {
+        Self.resolve(
+            hid: appleSiliconReader.readSensors(refresh: refresh),
+            smc: { self.smc?.readNumeric($0) }, command: readCommand)
+    }
+
+    static func resolve(
+        hid sensors: [TemperatureSensor], smc: (String) -> Double?,
+        command: () -> Double?
+    ) -> ChipTemperature {
+        if !sensors.isEmpty { return ChipTemperature(source: .hid, sensors: sensors) }
+
+        let smcSensors = ["TC0P", "TC0D", "TC0E", "TC0F", "TC0H"].compactMap { key in
+            smc(key).flatMap { TemperatureSensor(name: key, celsius: $0) }
         }
+        if !smcSensors.isEmpty { return ChipTemperature(source: .smc, sensors: smcSensors) }
+        return ChipTemperature(commandReading: command())
+    }
 
+    private func readCommand() -> Double? {
         guard let command else { return nil }
-
         switch command {
         case .osxCPUTemp(let path):
             return Self.lastReasonableNumber(in: shell.run(path, []))
@@ -33,7 +50,8 @@ final class TemperatureReader: @unchecked Sendable {
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
 
         let range = NSRange(text.startIndex..., in: text)
-        let values = regex
+        let values =
+            regex
             .matches(in: text, range: range)
             .compactMap { match -> Double? in
                 guard let valueRange = Range(match.range(at: 1), in: text) else { return nil }

@@ -27,7 +27,7 @@ final class AppDiagnosticReportTests: XCTestCase {
         XCTAssertTrue(report.contains("网络流量: 下载 24 KB/s  上传 12 KB/s"))
         XCTAssertTrue(report.contains("网络接口: en0, utun4"))
         XCTAssertTrue(report.contains("CPU 占用: 23%"))
-        XCTAssertTrue(report.contains("核心温度: 67°C"))
+        XCTAssertTrue(report.contains("芯片温度: 67°C"))
         XCTAssertTrue(report.contains("风扇转速: 1800 RPM  SMC"))
         XCTAssertTrue(report.contains("热状态: 略热"))
     }

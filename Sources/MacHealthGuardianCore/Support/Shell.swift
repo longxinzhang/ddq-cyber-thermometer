@@ -7,27 +7,25 @@ final class Shell: @unchecked Sendable {
         process.arguments = arguments
 
         let output = Pipe()
-        let error = Pipe()
+
         process.standardOutput = output
-        process.standardError = error
+        process.standardError = FileHandle.nullDevice
 
         do {
             try process.run()
-            process.waitUntilExit()
+
         } catch {
             return ""
         }
 
         let data = output.fileHandleForReading.readDataToEndOfFile()
-        if data.isEmpty {
-            return String(data: error.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-        }
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { return "" }
         return String(data: data, encoding: .utf8) ?? ""
     }
 
     func which(_ command: String) -> String? {
-        let output = run("/usr/bin/which", [command])
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return output.isEmpty ? nil : output
+        let dirs = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
+        return dirs.map { $0 + "/" + command }.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 }

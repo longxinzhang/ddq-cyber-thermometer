@@ -20,4 +20,5 @@
 
 ## 测试报告
 
+- [2026-12-28 监控功能与原版菜单集成](../test-reports/2026-12-28-pr2-native-menu.md)
 - [2026-06-07 模块化拆分](../test-reports/2026-06-07-module-splitting.md)

@@ -10,7 +10,8 @@ DDQ's Cyber Thermometer，中文名“动动枪赛博体温计”，是一个 ma
 - 鼠标悬停时展示完整指标摘要。
 - 点击菜单查看内存、CPU、核心温度、风扇转速和刷新时间。
 - 菜单顶部提供“打开访达下载文件夹”，每次点击都在 Finder 中新建一个下载窗口。
-- 展开菜单时按需采样 CPU 占用前三名进程，关闭后停止，便于排查发热来源。
+- 原版菜单、监控面板与资源详情共用进程排行，在最后一个需要排行的界面关闭后停止连续采样。
+- 「系统监控」子菜单提供更多硬件读数、桌面组件、回看、报告、存储与显示设置。原版顶栏默认启用。
 - 支持手动刷新、退出、开机启动设置。
 - 支持从 GitHub Release 检查更新，优先下载 `.app.zip` 自动替换安装，并回退支持 DMG。
 - 提供静态介绍页和发布脚本，便于通过 GitHub Release 与 GitHub Pages 分发。
@@ -28,6 +29,8 @@ DDQ's Cyber Thermometer，中文名“动动枪赛博体温计”，是一个 ma
 ```text
 .
 ├── App.entitlements
+├── Assets/
+├── Widget/
 ├── Info.plist
 ├── LICENSE
 ├── Package.swift
@@ -46,12 +49,14 @@ DDQ's Cyber Thermometer，中文名“动动枪赛博体温计”，是一个 ma
 │   │   ├── Rendering/
 │   │   └── Updates/
 │   └── MacHealthGuardianCore/
+│       ├── History/
 │       ├── Models/
 │       ├── Monitoring/
 │       ├── Sensors/
 │       ├── Support/
 │       └── Updates/
 ├── Tests/
+│   ├── MacHealthGuardianTests/
 │   └── MacHealthGuardianCoreTests/
 └── docs/
     ├── assets/
@@ -93,7 +98,9 @@ App target，负责菜单栏应用入口和用户界面相关逻辑：
 - `App/`：SwiftUI App 入口、`AppDelegate`、快捷入口设置、菜单月历、CPU 进程列表和命令行模式。
 - `App/DownloadsFolderMenuItem.swift`：菜单顶部的下载文件夹入口，调用窗口创建逻辑并处理错误提示。
 - `App/DownloadsWindowOpener.swift`：通过固定 AppleScript 在 Finder 中新建下载窗口，返回窗口 ID，处理自动化授权、超时和其他 Finder 错误；用途说明在 `Info.plist` 中声明，签名时加载 `App.entitlements`。
-- `Rendering/`：状态栏图像绘制。
+- `App/NativeStatusMenu.swift` 使用系统的 `NSStatusItem.menu`。顶栏显示沿用 `menuBarDisplayMetrics`，快捷入口和面板共用 `quickLinks`。
+- `App/MonitorModel.swift` 汇集采样、窗口需求和趋势，`HistoryWorker.swift` 将历史写入与 CSV 导出放在串行队列。
+- `Rendering/` 包括原版 `CompactStatusRenderer`、可选自定义顶栏、监控面板、独立窗口、趋势图和桌面卡片。
 - `Updates/`：更新检查 UI 流程和 ZIP/DMG 安装脚本执行。
 - `LaunchAtLogin/`：通过 `SMAppService.mainApp` 管理开机启动。
 
@@ -102,8 +109,9 @@ App target，负责菜单栏应用入口和用户界面相关逻辑：
 Core target，负责可复用、可测试的核心逻辑：
 
 - `Models/`：`SystemSnapshot`、`MemorySnapshot`、`FanSpeedSnapshot` 等值对象。
-- `Monitoring/`：定时刷新、CPU/内存采样、`vm_stat` 解析；`ProcessCPUSampler` 通过 libproc 读取进程 CPU 时间，`ProcessCPUMonitor` 管理菜单展开期间的采样生命周期。
-- `Sensors/`：Apple Silicon 温度、AppleSMC 风扇、外部命令 fallback。
+- `Monitoring/` 定时采样 CPU、内存、网络、进程排行和连接耗时，维护最近 15 分钟的实时趋势。
+- `Sensors/` 读取芯片温度、风扇、GPU、功耗、磁盘和电池。可用读数取决于机型。
+- `History/` 将分钟汇总、日报和事件保存到本机 SQLite。数据管理页可关闭记录和清除已记录的数据。
 - `Updates/`：Release Atom 解析、版本比较、资产选择、更新错误模型。
 - `Support/`：Shell 调用、字符串转义、时间/百分比/容量格式化。
 
@@ -116,6 +124,7 @@ Core target，负责可复用、可测试的核心逻辑：
 构建、打包、发布和素材生成脚本：
 
 - `build-app.sh`：执行 release 构建，生成 `.app` 目录，从 `icon.png` 生成并写入图标，进行本地临时代码签名。
+- `embed-widget.sh` 在配置签名与 App Group 后嵌入可选的系统组件，Finder 自动化权限仅保留在宿主应用中。
 - `package-dmg.sh`：调用构建脚本，生成 DMG、`.app.zip` 和对应 SHA256 文件。
 - `publish-github.sh`：使用 GitHub CLI 推送代码、标签和 Release 资产，并尝试启用 GitHub Pages。
 - `generate-icon.swift`：从 `icon.png` 生成 App iconset 和 icns 所需的 PNG 图标。

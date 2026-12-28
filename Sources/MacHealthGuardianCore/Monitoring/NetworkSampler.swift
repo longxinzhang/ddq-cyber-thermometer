@@ -5,8 +5,15 @@ final class NetworkSampler: @unchecked Sendable {
     private var previousCounters: NetworkCounters?
     private var previousSampleDate: Date?
 
-    func sample(at date: Date = Date()) -> NetworkSnapshot {
+    private(set) var valid = false
+    func sample(at date: Date = Date(), reset: Bool = false) -> NetworkSnapshot {
+        valid = false
+        if reset {
+            previousCounters = nil
+            previousSampleDate = nil
+        }
         guard let counters = Self.readCounters() else {
+            previousCounters = nil
             return .empty
         }
 
@@ -16,7 +23,7 @@ final class NetworkSampler: @unchecked Sendable {
         }
 
         guard let previousCounters,
-              let previousSampleDate
+            let previousSampleDate
         else {
             return NetworkSnapshot(
                 downloadBytesPerSecond: 0,
@@ -34,6 +41,7 @@ final class NetworkSampler: @unchecked Sendable {
             )
         }
 
+        valid = elapsed <= 5
         let deltas = counters.deltas(from: previousCounters)
 
         return NetworkSnapshot(
@@ -57,8 +65,8 @@ final class NetworkSampler: @unchecked Sendable {
             defer { cursor = interface.ifa_next }
 
             guard let address = interface.ifa_addr,
-                  address.pointee.sa_family == UInt8(AF_LINK),
-                  let rawData = interface.ifa_data
+                address.pointee.sa_family == UInt8(AF_LINK),
+                let rawData = interface.ifa_data
             else {
                 continue
             }
@@ -81,8 +89,8 @@ final class NetworkSampler: @unchecked Sendable {
 
     private static func shouldIncludeInterface(name: String, flags: UInt32) -> Bool {
         guard (flags & UInt32(IFF_UP)) != 0,
-              (flags & UInt32(IFF_RUNNING)) != 0,
-              (flags & UInt32(IFF_LOOPBACK)) == 0
+            (flags & UInt32(IFF_RUNNING)) != 0,
+            (flags & UInt32(IFF_LOOPBACK)) == 0
         else {
             return false
         }
@@ -97,7 +105,7 @@ final class NetworkSampler: @unchecked Sendable {
             "wg",
             "gif",
             "stf",
-            "pdp_ip"
+            "pdp_ip",
         ]
         return includedPrefixes.contains { name.hasPrefix($0) }
     }
@@ -124,15 +132,17 @@ private struct NetworkCounters {
 
         for name in interfaceNames {
             guard let current = interfaces[name],
-                  let previous = previous.interfaces[name]
+                let previous = previous.interfaces[name]
             else {
                 continue
             }
 
-            let receivedDelta = current.receivedBytes >= previous.receivedBytes
+            let receivedDelta =
+                current.receivedBytes >= previous.receivedBytes
                 ? current.receivedBytes - previous.receivedBytes
                 : 0
-            let sentDelta = current.sentBytes >= previous.sentBytes
+            let sentDelta =
+                current.sentBytes >= previous.sentBytes
                 ? current.sentBytes - previous.sentBytes
                 : 0
 

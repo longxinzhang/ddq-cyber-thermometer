@@ -1,413 +1,342 @@
 import AppKit
+import SwiftUI
 import MacHealthGuardianCore
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let monitor = SystemMonitor()
-    private let processCPUMonitor = ProcessCPUMonitor()
-    private let renderer = StatusImageRenderer()
-    private let updateController = UpdateController()
-    private let launchAtLoginController = LaunchAtLoginController()
-    private let displaySettings = MenuBarDisplaySettings()
-    private let quickLinkSettings = QuickLinkSettings()
-    private let menu = NSMenu()
-    private var quickLinkItems: [NSMenuItem] = []
-    private let manageQuickLinksItem = NSMenuItem(title: "管理快捷入口…", action: nil, keyEquivalent: "")
-    private let memoryPressureItem = NSMenuItem(title: "内存压力 --", action: nil, keyEquivalent: "")
-    private let calendarMenuView = MonthCalendarMenuView()
-    private let calendarItem = NSMenuItem()
-    private let memoryItem = NSMenuItem(title: "内存 --", action: nil, keyEquivalent: "")
-    private let networkItem = NSMenuItem(title: "网络流量 --", action: nil, keyEquivalent: "")
-    private let cpuItem = NSMenuItem(title: "CPU --", action: nil, keyEquivalent: "")
-    private let cpuProcessesView = CPUProcessesMenuView()
-    private let cpuProcessesItem = NSMenuItem()
-    private let temperatureItem = NSMenuItem(title: "核心温度 --", action: nil, keyEquivalent: "")
-    private let fanItem = NSMenuItem(title: "风扇转速 --", action: nil, keyEquivalent: "")
-    private let updatedItem = NSMenuItem(title: "等待刷新", action: nil, keyEquivalent: "")
-    private let displayHeaderItem = NSMenuItem(title: "菜单栏显示", action: nil, keyEquivalent: "")
-    private let memoryPressureDisplayItem = NSMenuItem(title: MenuBarDisplayMetric.memoryPressure.title, action: nil, keyEquivalent: "")
-    private let memoryUsageDisplayItem = NSMenuItem(title: MenuBarDisplayMetric.memoryUsage.title, action: nil, keyEquivalent: "")
-    private let cpuUsageDisplayItem = NSMenuItem(title: MenuBarDisplayMetric.cpuUsage.title, action: nil, keyEquivalent: "")
-    private let versionItem = NSMenuItem(title: AppVersion.menuTitle, action: nil, keyEquivalent: "")
-    private let launchAtLoginItem = NSMenuItem(title: "开机启动", action: nil, keyEquivalent: "")
-    private let updateItem = NSMenuItem(title: "检查更新…", action: nil, keyEquivalent: "")
-    private let copyDiagnosticsItem = NSMenuItem(title: "复制诊断信息", action: nil, keyEquivalent: "")
-    private var statusItem: NSStatusItem?
-    private var latestSnapshot = SystemSnapshot.placeholder
+    private let model: MonitorModel
+    private var customRenderer: StatusImageRenderer?
+    private let login = LaunchAtLoginController()
+    private let updater = UpdateController()
+    private lazy var nativeMenu = NativeStatusMenu(model: model, login: login)
+    private var item: NSStatusItem?
+    private let pop = MenuPresenter()
+    private var primary: MonitorWindow?
+    private var dashboard: MonitorWindow? { primary?.mode == .detail ? primary : nil }
+    private var overview: MonitorWindow? { primary?.mode == .detail ? nil : primary }
+    private var linksWindow: NSWindow?
+    private var floating: NSPanel?
+    private var tiles = [Bool: MovablePanel]()
+    private var bridge = WidgetBridge()
+
+    override convenience init() {
+        self.init(model: MonitorModel())
+    }
+
+    init(model: MonitorModel) {
+        self.model = model
+        super.init()
+    }
+
+    func configureStatusItem(_ status: NSStatusItem) {
+        item = status
+        pop.onClose = { [weak self] in self?.updateCadence() }
+        model.action = { [weak self] in self?.perform($0) }
+        model.render = { [weak self] in self?.render() }
+        model.loginEnabled = login.isEnabled
+        render()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        configureMenu()
-
-        let statusItem = NSStatusBar.system.statusItem(withLength: renderer.placeholderSize.width)
-        self.statusItem = statusItem
-        statusItem.menu = menu
-
-        if let button = statusItem.button {
-            button.imagePosition = .imageOnly
-            button.imageScaling = .scaleNone
-            button.toolTip = SystemSnapshot.placeholder.toolTipText
-            let image = renderer.image(
-                for: .placeholder,
-                displayMetrics: displaySettings.metrics,
-                appearance: button.effectiveAppearance
-            )
-            statusItem.length = image.size.width
-            button.image = image
-        }
-
+        configureStatusItem(NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength))
+        if CommandLine.arguments.contains("--enable-event-processes") { model.preferences.names = true }
+        let notifications = NSWorkspace.shared.notificationCenter
+        notifications.addObserver(
+            self, selector: #selector(screenSleep), name: NSWorkspace.screensDidSleepNotification, object: nil
+        )
+        notifications.addObserver(
+            self, selector: #selector(screenWake), name: NSWorkspace.screensDidWakeNotification, object: nil)
+        model.start()
         monitor.onSnapshot = { [weak self] snapshot in
-            self?.render(snapshot)
-        }
-        processCPUMonitor.onUpdate = { [weak self] state in
-            self?.cpuProcessesView.render(state)
+            guard let self else { return }
+            self.model.ingest(snapshot)
+            self.bridge.publish(snapshot)
         }
         monitor.start()
+        if CommandLine.arguments.contains("--overview") { showOverview() }
+        if model.preferences.restorePin == true { perform(.pin) }
+        if model.preferences.restoreOverview == true { addTile(false, restoring: true) }
+        if model.preferences.restoreNetwork == true { addTile(true, restoring: true) }
     }
-
-    private func configureMenu() {
-        menu.delegate = self
-
-        menu.addItem(DownloadsFolderMenuItem())
-        configureQuickLinkMenuItems()
-        menu.addItem(.separator())
-
-        [memoryPressureItem, memoryItem, networkItem, cpuItem, temperatureItem, fanItem, updatedItem].forEach { item in
-            item.isEnabled = false
-        }
-
-        menu.addItem(memoryPressureItem)
-        calendarItem.view = calendarMenuView
-        menu.addItem(calendarItem)
-        menu.addItem(memoryItem)
-        menu.addItem(networkItem)
-        menu.addItem(cpuItem)
-        cpuProcessesItem.view = cpuProcessesView
-        menu.addItem(cpuProcessesItem)
-        menu.addItem(temperatureItem)
-        menu.addItem(fanItem)
-        menu.addItem(updatedItem)
-        menu.addItem(.separator())
-
-        displayHeaderItem.isEnabled = false
-        menu.addItem(displayHeaderItem)
-        configureDisplayToggle(memoryPressureDisplayItem, metric: .memoryPressure)
-        configureDisplayToggle(memoryUsageDisplayItem, metric: .memoryUsage)
-        configureDisplayToggle(cpuUsageDisplayItem, metric: .cpuUsage)
-        menu.addItem(memoryPressureDisplayItem)
-        menu.addItem(memoryUsageDisplayItem)
-        menu.addItem(cpuUsageDisplayItem)
-        menu.addItem(.separator())
-
-        launchAtLoginItem.action = #selector(toggleLaunchAtLogin)
-        launchAtLoginItem.target = self
-        menu.addItem(launchAtLoginItem)
-
-        updateItem.action = #selector(checkForUpdates)
-        updateItem.target = self
-        menu.addItem(updateItem)
-
-        let refreshItem = NSMenuItem(
-            title: "刷新",
-            action: #selector(refreshNow),
-            keyEquivalent: "r"
-        )
-        refreshItem.target = self
-        menu.addItem(refreshItem)
-
-        copyDiagnosticsItem.action = #selector(copyDiagnosticReport)
-        copyDiagnosticsItem.target = self
-        menu.addItem(copyDiagnosticsItem)
-        menu.addItem(.separator())
-
-        versionItem.isEnabled = false
-        menu.addItem(versionItem)
-
-        let quitItem = NSMenuItem(
-            title: "退出",
-            action: #selector(quit),
-            keyEquivalent: "q"
-        )
-        quitItem.target = self
-        menu.addItem(quitItem)
-    }
-
-    func menuWillOpen(_ menu: NSMenu) {
-        updateQuickLinkMenuItems()
-        calendarMenuView.resetToCurrentMonth()
-        updateLaunchAtLoginMenuItem()
-        updateDisplayMenuItems()
-        processCPUMonitor.start()
-    }
-
-    func menuDidClose(_ menu: NSMenu) {
-        processCPUMonitor.stop()
-    }
-
     func applicationWillTerminate(_ notification: Notification) {
-        processCPUMonitor.stop()
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        primary?.remember()
+        monitor.stop()
+        model.stop()
     }
-
-    private func render(_ snapshot: SystemSnapshot) {
-        guard let button = statusItem?.button else { return }
-
-        latestSnapshot = snapshot
-        let image = renderer.image(
-            for: snapshot,
-            displayMetrics: displaySettings.metrics,
-            appearance: button.effectiveAppearance
-        )
-        statusItem?.length = image.size.width
-        button.toolTip = snapshot.toolTipText
-        button.image = image
-
-        memoryPressureItem.title = "内存压力 \(snapshot.memory.pressure.level.displayText)  \(snapshot.memory.pressure.scoreText)"
-        memoryItem.title = "内存占用 \(snapshot.memory.usedPercent.percentText)  \(snapshot.memory.usedGB.gbText) / \(snapshot.memory.totalGB.gbText)"
-        networkItem.title = "网络流量 \(snapshot.network.displayText)"
-        cpuItem.title = "CPU 占用 \(snapshot.cpuUsage.percentText)"
-        temperatureItem.title = "核心温度 \(snapshot.temperatureText)  \(snapshot.thermalStateText)"
-        fanItem.title = "风扇转速 \(snapshot.fan.displayText)"
-        updatedItem.title = "更新 \(snapshot.updatedAt.timeText)"
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        show(.metric(.temperature))
+        return true
     }
-
-    @objc private func refreshNow() {
+    @objc private func screenSleep(_ note: Notification) {
+        model.setScreenAwake(false)
+        pop.dismiss()
+        updateCadence()
+    }
+    @objc private func screenWake(_ note: Notification) {
+        model.setScreenAwake(true)
         monitor.refresh()
     }
+    private func updateCadence() {
+        let active =
+            nativeMenu.isOpen || pop.isShown
+            || (primary?.isVisible == true && primary?.isMiniaturized == false) || floating != nil
+        monitor.changeInterval(
+            active && model.screenAwake ? 1 : Double(model.preferences.backgroundInterval))
+    }
+    private func render() {
+        updateCadence()
+        guard model.screenAwake, let item, let button = item.button else { return }
+        guard model.preferences.usesCustomBar else {
+            if customRenderer != nil {
+                pop.dismiss()
+                pop.untrack(button)
+                customRenderer = nil
+                button.action = nil
+                button.target = nil
+                button.sendAction(on: [.leftMouseDown, .rightMouseDown])
+            }
+            nativeMenu.render(on: item)
+            return
+        }
+        if customRenderer == nil {
+            item.menu = nil
+            item.length = NSStatusItem.variableLength
+            button.target = self
+            button.action = #selector(togglePanel)
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            pop.track(button, model: model)
+            customRenderer = StatusImageRenderer()
+        }
+        let width = button.window?.screen?.frame.width ?? 1200
+        customRenderer?.apply(to: button, model: model, maximum: min(520, width * 0.28))
+    }
+    @objc private func togglePanel() {
+        let event = NSApp.currentEvent
+        handleStatusClick(rightClick: event?.type == .rightMouseUp, modifiers: event?.modifierFlags ?? [])
+    }
+    private func handleStatusClick(rightClick: Bool, modifiers: NSEvent.ModifierFlags) {
+        guard let button = item?.button else { return }
+        if rightClick || modifiers.contains(.control) {
+            show(.appearance)
+            return
+        }
+        let preferred = model.preferences.menuClick
+        let action = modifiers.contains(.option) ? preferred.alternate : preferred
+        if pop.visibleMode == action {
+            pop.dismiss()
+        } else {
+            presentMenu(action, from: button)
+        }
+    }
+    private func presentMenu(_ mode: MenuClick, from button: NSStatusBarButton) {
+        if mode == .panel { model.loginEnabled = login.isEnabled }
+        pop.present(from: button, model: model, mode: mode)
+        updateCadence()
+    }
+    private var grid: Bool { model.preferences.overviewGrid == true }
+    private func show(_ screen: Screen) {
+        model.selectScreen(screen)
+        present(.detail)
+    }
+    private func showOverview() {
+        present(grid ? .grid : .list)
+    }
 
-    @objc private func copyDiagnosticReport() {
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(
-            AppDiagnosticReport.text(snapshot: latestSnapshot),
-            forType: .string
+    private func present(_ mode: MonitorLayout) {
+        pop.dismiss()
+        if mode != .detail, dashboard != nil {
+            model.setVisible("window", false)
+            model.stopProbe()
+        }
+        let window = primary ?? MonitorWindow(model: model, mode: mode)
+        if primary == nil {
+            window.delegate = self
+            primary = window
+        }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.transition(to: mode)
+        if !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
+        if mode == .detail { model.setVisible("window", true) }
+        updateCadence()
+        if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
+    }
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        if notification.object as? NSWindow === primary { primary?.remember() }
+    }
+    func windowDidExitFullScreen(_ notification: Notification) {
+        if notification.object as? NSWindow === primary { primary?.restoreAfterFullScreen() }
+    }
+    func windowWillClose(_ notification: Notification) {
+        guard let w = notification.object as? NSWindow else { return }
+        if w === linksWindow {
+            linksWindow = nil
+            return
+        }
+        if w === primary {
+            primary?.remember()
+            model.setVisible("window", false)
+            model.stopProbe()
+            primary = nil
+        }
+        if w === floating {
+            floating = nil
+            model.preferences.restorePin = false
+        }
+        if w === tiles[true] {
+            tiles[true] = nil
+            model.preferences.restoreNetwork = false
+        }
+        if w === tiles[false] {
+            tiles[false] = nil
+            model.preferences.restoreOverview = false
+        }
+        updateCadence()
+    }
+    func windowDidMiniaturize(_ notification: Notification) {
+        if notification.object as? NSWindow === dashboard {
+            model.setVisible("window", false)
+            model.stopProbe()
+        }
+        updateCadence()
+    }
+    func windowDidDeminiaturize(_ notification: Notification) {
+        if notification.object as? NSWindow === dashboard { model.setVisible("window", true) }
+        updateCadence()
+    }
+
+    private func obstacles(except panel: NSPanel? = nil) -> [NSRect] {
+        let windows: [NSWindow?] = [primary, floating, tiles[true], tiles[false]]
+        return windows.compactMap { $0 }.filter { $0 !== panel && $0.isVisible }.map(\.frame)
+    }
+
+    private func addTile(_ network: Bool, restoring: Bool) {
+        let tile = panel(
+            DesktopTile(model: model, network: network), desktop: true, name: network ? "network" : "overview"
         )
-    }
-
-    @objc private func openOrEditQuickLink(_ sender: NSMenuItem) {
-        guard let index = sender.representedObject as? Int else { return }
-
-        guard let link = quickLinkSettings.link(at: index),
-              let url = link.url
-        else {
-            editQuickLink(at: index)
-            return
-        }
-
-        NSWorkspace.shared.open(url)
-    }
-
-    @objc private func manageQuickLinks() {
-        let links = quickLinkSettings.links
-        let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 280, height: 28), pullsDown: false)
-
-        for index in 0..<QuickLinkSettings.slotCount {
-            if let link = links[index] {
-                popup.addItem(withTitle: "\(index + 1). \(link.title)")
+        tiles[network] = tile
+        tile.pinned = (network ? model.preferences.pinnedNetwork : model.preferences.pinnedSystem) == true
+        tile.present(temporarily: !restoring)
+        if !restoring {
+            if network {
+                model.preferences.restoreNetwork = true
             } else {
-                popup.addItem(withTitle: "\(index + 1). 空入口")
+                model.preferences.restoreOverview = true
             }
         }
-
-        let alert = NSAlert()
-        alert.alertStyle = .informational
-        alert.messageText = "管理快捷入口"
-        alert.informativeText = "选择一个位置来新增、修改或清空。"
-        alert.accessoryView = popup
-        alert.addButton(withTitle: "编辑")
-        alert.addButton(withTitle: "取消")
-
-        NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-
-        editQuickLink(at: popup.indexOfSelectedItem)
     }
 
-    @objc private func toggleDisplayMetric(_ sender: NSMenuItem) {
-        guard let rawMetric = sender.representedObject as? String,
-              let metric = MenuBarDisplayMetric(rawValue: rawMetric)
-        else {
-            return
+    private func panel<V: View>(_ view: V, desktop: Bool, name: String) -> MovablePanel {
+        let w = MovablePanel(
+            contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
+            defer: false)
+        let host = NSHostingView(rootView: view)
+        w.isReleasedWhenClosed = false
+        w.hidesOnDeactivate = false
+        w.isMovable = true
+        w.isMovableByWindowBackground = true
+        w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        w.hasShadow = true
+        w.isOpaque = false
+        w.backgroundColor = .clear
+        w.contentView = host
+        w.setContentSize(host.fittingSize)
+        w.delegate = self
+        w.coordinateKey = "DDQ.PanelOrigin." + name
+        w.place(avoiding: obstacles(), preferSaved: true)
+        if !desktop {
+            w.pinned = true
+            w.present(temporarily: false)
         }
-
-        displaySettings.toggle(metric)
-        updateDisplayMenuItems()
-        render(latestSnapshot)
+        return w
     }
-
-    @objc private func toggleLaunchAtLogin() {
-        do {
-            try launchAtLoginController.setEnabled(!launchAtLoginController.isEnabled)
-            updateLaunchAtLoginMenuItem()
-        } catch {
-            updateLaunchAtLoginMenuItem()
-            showLaunchAtLoginError(error)
-        }
-    }
-
-    @objc private func checkForUpdates() {
-        updateController.checkForUpdates(menuItem: updateItem)
-    }
-
-    @objc private func quit() {
-        NSApplication.shared.terminate(nil)
-    }
-
-    private func configureDisplayToggle(_ item: NSMenuItem, metric: MenuBarDisplayMetric) {
-        item.action = #selector(toggleDisplayMetric)
-        item.target = self
-        item.representedObject = metric.rawValue
-    }
-
-    private func configureQuickLinkMenuItems() {
-        quickLinkItems = (0..<QuickLinkSettings.slotCount).map { index in
-            let item = NSMenuItem(title: "", action: #selector(openOrEditQuickLink), keyEquivalent: "")
-            item.target = self
-            item.representedObject = index
-            menu.addItem(item)
-            return item
-        }
-
-        manageQuickLinksItem.action = #selector(manageQuickLinks)
-        manageQuickLinksItem.target = self
-        menu.addItem(manageQuickLinksItem)
-        updateQuickLinkMenuItems()
-    }
-
-    private func updateDisplayMenuItems() {
-        updateDisplayMenuItem(memoryPressureDisplayItem, metric: .memoryPressure)
-        updateDisplayMenuItem(memoryUsageDisplayItem, metric: .memoryUsage)
-        updateDisplayMenuItem(cpuUsageDisplayItem, metric: .cpuUsage)
-    }
-
-    private func updateDisplayMenuItem(_ item: NSMenuItem, metric: MenuBarDisplayMetric) {
-        item.state = displaySettings.isEnabled(metric) ? .on : .off
-        item.isEnabled = displaySettings.canDisable(metric)
-    }
-
-    private func updateLaunchAtLoginMenuItem() {
-        launchAtLoginItem.state = launchAtLoginController.isEnabled ? .on : .off
-        launchAtLoginItem.isEnabled = launchAtLoginController.canToggle
-    }
-
-    private func updateQuickLinkMenuItems() {
-        let links = quickLinkSettings.links
-
-        for (index, item) in quickLinkItems.enumerated() {
-            if let link = links[index] {
-                item.title = "↗ \(link.title)"
-                item.toolTip = link.urlString
+    private func perform(_ command: MonitorCommand) {
+        switch command {
+        case .open(let page): show(page)
+        case .menuPanel:
+            if let button = item?.button { presentMenu(.panel, from: button) }
+        case .bookmark: model.bookmark()
+        case .downloads:
+            pop.dismiss()
+            DownloadsFolderMenuItem.open()
+        case .detachMenuOverview:
+            if let mode = pop.detachOverview() { present(mode) }
+        case .menuOverview:
+            if let button = item?.button { presentMenu(.overview, from: button) }
+        case .overview: showOverview()
+        case .menuOverviewLayout:
+            if let button = item?.button { pop.switchOverviewLayout(from: button) }
+        case .overviewLayout:
+            if let overview {
+                overview.transition(to: overview.mode == .grid ? .list : .grid, keepCorner: true)
+            }
+        case .overviewPin:
+            let pinned = model.preferences.overviewPinned != true
+            model.preferences.overviewPinned = pinned
+            overview?.level = pinned ? .floating : .normal
+        case .pin:
+            pop.dismiss()
+            if let floating {
+                floating.orderFrontRegardless()
             } else {
-                item.title = "+ 添加快捷入口 \(index + 1)…"
-                item.toolTip = "设置快捷入口名称和链接地址"
+                floating = panel(FloatingMonitor(model: model), desktop: false, name: "live")
+                model.preferences.restorePin = true
             }
-        }
-    }
-
-    private func editQuickLink(at index: Int) {
-        guard (0..<QuickLinkSettings.slotCount).contains(index) else { return }
-
-        let existing = quickLinkSettings.link(at: index)
-        let titleField = NSTextField(string: existing?.title ?? "")
-        let urlField = NSTextField(string: existing?.urlString ?? "")
-        titleField.placeholderString = "例如：雪鸡号池用量"
-        urlField.placeholderString = "https://example.com/"
-
-        let alert = NSAlert()
-        alert.alertStyle = .informational
-        alert.messageText = "快捷入口 \(index + 1)"
-        alert.informativeText = "填写功能名称和网页链接。没有 http:// 或 https:// 时会自动按 https:// 保存。"
-        alert.accessoryView = quickLinkEditorView(titleField: titleField, urlField: urlField)
-        alert.addButton(withTitle: "保存")
-        alert.addButton(withTitle: "取消")
-
-        if existing != nil {
-            alert.addButton(withTitle: "清空")
-        }
-
-        NSApp.activate(ignoringOtherApps: true)
-        let response = alert.runModal()
-
-        switch response {
-        case .alertFirstButtonReturn:
-            guard let link = QuickLink(title: titleField.stringValue, rawURLString: urlField.stringValue) else {
-                showQuickLinkValidationError()
-                editQuickLink(at: index)
-                return
+        case .closePin: floating?.close()
+        case .widget(let network):
+            if let tile = tiles[network] { tile.close() } else { addTile(network, restoring: false) }
+        case .pinTile(let network):
+            guard let tile = tiles[network] else { return }
+            tile.pinned.toggle()
+            if network {
+                model.preferences.pinnedNetwork = tile.pinned
+            } else {
+                model.preferences.pinnedSystem = tile.pinned
             }
-
-            quickLinkSettings.setLink(link, at: index)
-            updateQuickLinkMenuItems()
-        case .alertThirdButtonReturn:
-            quickLinkSettings.setLink(nil, at: index)
-            updateQuickLinkMenuItems()
-        default:
-            break
+            tile.present(temporarily: false)
+        case .showTile(let network):
+            guard let tile = tiles[network] else { return }
+            tile.present(temporarily: true)
+            if !NSScreen.screens.contains(where: { $0.visibleFrame.contains(tile.frame) }) {
+                tile.place(avoiding: obstacles(except: tile), preferSaved: false)
+            }
+        case .quit: NSApp.terminate(nil)
+        case .update:
+            pop.dismiss()
+            updater.checkForUpdates(menuItem: nativeMenu.updateItem)
+        case .refresh: monitor.refresh()
+        case .diagnose:
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(
+                AppDiagnosticReport.text(snapshot: model.snapshot), forType: .string)
+            model.notice = "诊断信息已复制"
+        case .login:
+            do { try login.setEnabled(!login.isEnabled) } catch {
+                let a = NSAlert(error: error)
+                a.runModal()
+            }
+            model.loginEnabled = login.isEnabled
+        case .openLink(let index):
+            if let url = model.quickLinks.link(at: index)?.url {
+                NSWorkspace.shared.open(url)
+            } else {
+                editLinks(addingAt: index)
+            }
+        case .editLinks: editLinks()
         }
     }
 
-    private func quickLinkEditorView(titleField: NSTextField, urlField: NSTextField) -> NSView {
-        titleField.translatesAutoresizingMaskIntoConstraints = false
-        urlField.translatesAutoresizingMaskIntoConstraints = false
-        titleField.widthAnchor.constraint(equalToConstant: 280).isActive = true
-        urlField.widthAnchor.constraint(equalToConstant: 280).isActive = true
-
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 8
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        stack.addArrangedSubview(labeledFieldRow(title: "名称", field: titleField))
-        stack.addArrangedSubview(labeledFieldRow(title: "链接", field: urlField))
-
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 64))
-        container.addSubview(stack)
-
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: container.topAnchor),
-            stack.bottomAnchor.constraint(equalTo: container.bottomAnchor)
-        ])
-
-        return container
-    }
-
-    private func labeledFieldRow(title: String, field: NSTextField) -> NSView {
-        let label = NSTextField(labelWithString: title)
-        label.translatesAutoresizingMaskIntoConstraints = false
-        label.alignment = .right
-        label.widthAnchor.constraint(equalToConstant: 44).isActive = true
-
-        let row = NSStackView()
-        row.translatesAutoresizingMaskIntoConstraints = false
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = 8
-        row.addArrangedSubview(label)
-        row.addArrangedSubview(field)
-
-        return row
-    }
-
-    private func showQuickLinkValidationError() {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = "快捷入口保存失败"
-        alert.informativeText = "请填写名称，并使用有效的 http 或 https 链接。"
-        alert.addButton(withTitle: "好")
-
+    private func editLinks(addingAt index: Int? = nil) {
+        pop.dismiss()
+        if linksWindow == nil {
+            let w = QuickLinkWindow(model: model, addingAt: index)
+            w.delegate = self
+            linksWindow = w
+        }
+        linksWindow?.deminiaturize(nil)
+        linksWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
-    }
-
-    private func showLaunchAtLoginError(_ error: Error) {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = "开机启动设置失败"
-        alert.informativeText = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-        alert.addButton(withTitle: "好")
-
-        NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
     }
 }
