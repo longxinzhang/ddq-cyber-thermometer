@@ -3,11 +3,12 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 REPO_NAME="${GITHUB_REPO_NAME:-ddq-cyber-thermometer}"
-TAG="v0.8.2"
-TITLE="DDQ's Cyber Thermometer v0.8.2"
-DMG="$ROOT_DIR/dist/DDQs-Cyber-Thermometer-0.8.2.dmg"
+VERSION="$(plutil -extract CFBundleShortVersionString raw "$ROOT_DIR/Info.plist")"
+TAG="v$VERSION"
+TITLE="DDQ's Cyber Thermometer $TAG"
+DMG="$ROOT_DIR/dist/DDQs-Cyber-Thermometer-$VERSION.dmg"
 DMG_SHA="$DMG.sha256"
-ZIP="$ROOT_DIR/dist/DDQs-Cyber-Thermometer-0.8.2.app.zip"
+ZIP="$ROOT_DIR/dist/DDQs-Cyber-Thermometer-$VERSION.app.zip"
 ZIP_SHA="$ZIP.sha256"
 
 cd "$ROOT_DIR"
@@ -17,9 +18,20 @@ if ! gh auth status >/dev/null 2>&1; then
   exit 1
 fi
 
-if [ ! -f "$DMG" ] || [ ! -f "$DMG_SHA" ] || [ ! -f "$ZIP" ] || [ ! -f "$ZIP_SHA" ]; then
-  "$ROOT_DIR/Scripts/package-dmg.sh" >/dev/null
+if gh release view "$TAG" >/dev/null 2>&1; then
+  echo "$TAG is already published. Bump CFBundleShortVersionString before releasing." >&2
+  exit 1
 fi
+if ! grep -Fqx "# $TITLE" RELEASE_NOTES.md; then
+  echo "Update RELEASE_NOTES.md for $TAG before releasing." >&2
+  exit 1
+fi
+
+"$ROOT_DIR/Scripts/package-dmg.sh" >/dev/null
+(
+  cd "$ROOT_DIR/dist"
+  shasum -a 256 -c "$DMG_SHA" "$ZIP_SHA"
+)
 
 if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   git init
@@ -31,8 +43,11 @@ if ! git diff --cached --quiet; then
   git commit -m "Prepare $TAG release"
 fi
 
-if git rev-parse "$TAG" >/dev/null 2>&1; then
-  git tag -f "$TAG"
+if git show-ref --verify --quiet "refs/tags/$TAG"; then
+  if [ "$(git rev-list -1 "refs/tags/$TAG")" != "$(git rev-parse HEAD)" ]; then
+    echo "Refusing to move existing tag $TAG." >&2
+    exit 1
+  fi
 else
   git tag "$TAG"
 fi
@@ -52,15 +67,10 @@ if ! git remote get-url origin >/dev/null 2>&1; then
   fi
 fi
 
-git push -u origin "$BRANCH"
-git push origin "$TAG" --force
+git push --atomic -u origin "$BRANCH" "refs/tags/$TAG"
 
-if gh release view "$TAG" >/dev/null 2>&1; then
-  gh release edit "$TAG" --title "$TITLE" --notes-file RELEASE_NOTES.md
-  gh release upload "$TAG" "$DMG" "$DMG_SHA" "$ZIP" "$ZIP_SHA" --clobber
-else
-  gh release create "$TAG" "$DMG" "$DMG_SHA" "$ZIP" "$ZIP_SHA" --title "$TITLE" --notes-file RELEASE_NOTES.md
-fi
+gh release create "$TAG" "$DMG" "$DMG_SHA" "$ZIP" "$ZIP_SHA" \
+  --verify-tag --latest --title "$TITLE" --notes-file RELEASE_NOTES.md
 
 REPO_FULL="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
 PAGES_PAYLOAD="$(mktemp)"

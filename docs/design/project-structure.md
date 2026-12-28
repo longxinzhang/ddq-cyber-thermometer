@@ -89,7 +89,7 @@ Swift Package 配置。当前定义：
 
 ### `Info.plist`
 
-App Bundle 元信息。当前 bundle 标识为 `com.dongdongqiang.cyber-thermometer`，展示名为“动动枪赛博体温计”，版本为 `0.8.2`。`LSUIElement` 为 `true`，表示 App 作为菜单栏应用运行，不显示 Dock 图标。
+App Bundle 元信息。当前 bundle 标识为 `com.dongdongqiang.cyber-thermometer`，展示名为“动动枪赛博体温计”。菜单和应用内更新使用 `CFBundleShortVersionString`，构建号 `CFBundleVersion` 单独递增。`LSUIElement` 为 `true`，表示 App 作为菜单栏应用运行，不显示 Dock 图标。
 
 ### `Sources/MacHealthGuardian/`
 
@@ -141,11 +141,11 @@ Core target，负责可复用、可测试的核心逻辑：
 ### `README.md` 与 `RELEASE_NOTES.md`
 
 - `README.md`：面向使用者和维护者的项目说明，包含下载、功能、打包、温度/风扇说明、在线升级和发布方式。
-- `RELEASE_NOTES.md`：当前版本发布说明，描述 v0.8.2 的功能和安装信息。
+- `RELEASE_NOTES.md` 记录当前版本的更新内容和安装信息。标题中的版本须与 `Info.plist` 一致。
 
 ## 当前代码组织特点
 
 - 旧的 `main.swift` 已按模块拆分，App target 与 Core target 分离。
 - 菜单栏 UI、采样逻辑、更新逻辑和系统集成逻辑已经拆到独立目录，后续可继续收敛文件边界和补标准测试 target。
-- 打包链路由 shell 脚本驱动，构建产物和发布资产都从 `Info.plist` 读取版本号或使用脚本内固定版本信息。
+- 构建、打包与发布脚本从 `Info.plist` 读取版本号。发布会校验安装包、拒绝覆盖已有版本，并将新版本标记为最新正式版。旧版客户端通过 GitHub Releases 发现更新。
 - 静态官网资源和设计文档都位于 `docs/` 下，后续需要注意 GitHub Pages 发布路径是否要包含或隐藏设计文档。

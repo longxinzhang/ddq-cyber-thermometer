@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DDQ's Cyber Thermometer</title>
-  <meta name="description" content="动动枪赛博体温计，一个安静待在 macOS 顶栏里的电脑状态小组件：内存、CPU、核心温度，一眼看完。">
+  <meta name="description" content="动动枪赛博体温计，在 Mac 顶栏查看温度、内存、CPU 和网速。支持进程排行、卡顿回看和桌面卡片。">
   <meta property="og:title" content="DDQ's Cyber Thermometer">
   <meta property="og:description" content="内存、CPU、核心温度，一眼看完。">
   <meta property="og:image" content="assets/hero-preview.png">
@@ -256,6 +256,7 @@
     }
 
     .steps li {
+      overflow-wrap: anywhere;
       border: 1px solid var(--line);
       border-radius: 8px;
       padding: 18px 18px 18px 52px;
@@ -358,9 +359,9 @@
       <div class="hero-copy">
         <p class="eyebrow">macOS menu bar thermometer</p>
         <h1>DDQ's Cyber Thermometer</h1>
-        <p class="lead">动动枪赛博体温计，一个安静待在 macOS 顶栏里的电脑状态小组件。内存、CPU、核心温度、下载和上传速率，一眼看完；点击可打开常用网页、查看月历、风扇转速、开机启动和在线升级。</p>
+        <p class="lead">动动枪赛博体温计，在 Mac 顶栏查看内存、CPU、温度和网速。遇到卡顿时，打开「系统监控」，回看当时的负载曲线和进程排行。</p>
         <div class="actions">
-          <a class="button primary" data-release-link href="#">下载 v0.8.2</a>
+          <a class="button primary" href="https://github.com/longxinzhang/ddq-cyber-thermometer/releases/download/v0.9.0/DDQs-Cyber-Thermometer-0.9.0.dmg">下载 v0.9.0</a>
           <a class="button secondary" data-source-link href="#">查看源码</a>
         </div>
       </div>
@@ -375,17 +376,17 @@
           <article class="feature">
             <p class="metric" style="color: var(--blue);">79%</p>
             <h3>内存占用</h3>
-            <p>用蓝色迷你柱快速判断内存压力，完整容量信息放在悬停提示里。</p>
+            <p>蓝色迷你柱显示内存占用，打开菜单可查看内存压力和容量。</p>
           </article>
           <article class="feature">
             <p class="metric" style="color: var(--green);">15%</p>
             <h3>CPU 占用</h3>
-            <p>右侧绿柱显示实时 CPU 负载，高负载时自动转为更醒目的颜色。</p>
+            <p>绿柱显示实时 CPU 负载，单击顶栏即可查看占用最高的三个进程。</p>
           </article>
           <article class="feature">
             <p class="metric" style="color: var(--cyan);">43°C</p>
             <h3>核心温度</h3>
-            <p>Apple Silicon 优先读取 PMU tdie 温度，取最高核心温度显示。</p>
+            <p>顶栏显示最高有效读数，监控窗口可查看各个测点的温度趋势。</p>
           </article>
           <article class="feature">
             <p class="metric" style="color: var(--warm);">↓↑</p>
@@ -404,7 +405,7 @@
           </article>
         </div>
 
-        <img class="visual" src="assets/widget-closeup.png" alt="顶栏小组件展示：双柱显示内存和 CPU，旁边显示温度。">
+        <img class="visual" src="assets/showcase/monitor-dark.jpg" loading="lazy" alt="系统监控窗口和温度趋势面板，读数为示例数据">
       </div>
     </section>
 
@@ -412,14 +413,14 @@
       <div class="section-inner install">
         <div>
           <h2 class="section-heading">下载 DMG，拖进 Applications。</h2>
-          <p class="section-copy">代码开放，安装包放在 GitHub Release。当前版本是 v0.8.2。</p>
+          <p class="section-copy">v0.9.0 支持 macOS 13 及以上的 Apple Silicon 和 Intel Mac。已经安装的用户可以在顶栏菜单里选择「检查更新…」。</p>
           <div class="actions">
-            <a class="button primary" data-release-link href="#">打开 Release 下载</a>
+            <a class="button primary" data-release-link href="#">查看更新说明和安装包</a>
           </div>
         </div>
         <div>
           <ol class="steps">
-            <li data-step="1"><strong>下载</strong>获取 `DDQs-Cyber-Thermometer-0.8.2.dmg`。</li>
+            <li data-step="1"><strong>下载</strong>获取 <code>DDQs-Cyber-Thermometer-0.9.0.dmg</code>。</li>
             <li data-step="2"><strong>安装</strong>打开 DMG，把 App 拖到 Applications。</li>
             <li data-step="3"><strong>运行</strong>打开后它会出现在顶栏，不显示 Dock 图标。</li>
           </ol>
@@ -431,7 +432,7 @@
 
   <footer>
     <div class="footer-inner">
-      <span>MIT License · v0.8.2</span>
+      <span>MIT License · v0.9.0</span>
       <a data-source-link href="#">GitHub</a>
     </div>
   </footer>

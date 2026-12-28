@@ -4,6 +4,11 @@ import Foundation
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 let assetsURL = root.appendingPathComponent("docs/assets", isDirectory: true)
 let appIconSourceURL = root.appendingPathComponent("icon.png")
+let info = try PropertyListSerialization.propertyList(
+    from: Data(contentsOf: root.appendingPathComponent("Info.plist")), format: nil)
+guard let version = (info as? [String: Any])?["CFBundleShortVersionString"] as? String else {
+    fatalError("Missing CFBundleShortVersionString")
+}
 try FileManager.default.createDirectory(at: assetsURL, withIntermediateDirectories: true)
 
 try renderAppIcon(size: 512)
@@ -212,7 +217,7 @@ func drawDownloadPill(in rect: NSRect) {
     let path = NSBezierPath(roundedRect: rect, xRadius: 8, yRadius: 8)
     NSColor(calibratedRed: 0.68, green: 0.93, blue: 0.9, alpha: 1).setFill()
     path.fill()
-    drawText("下载 v0.8.2", in: NSRect(x: rect.minX + 30, y: rect.minY + 14, width: rect.width - 60, height: 24), font: .systemFont(ofSize: 20, weight: .bold), color: NSColor(calibratedRed: 0.04, green: 0.1, blue: 0.1, alpha: 1))
+    drawText("下载 v\(version)", in: NSRect(x: rect.minX + 30, y: rect.minY + 14, width: rect.width - 60, height: 24), font: .systemFont(ofSize: 20, weight: .bold), color: NSColor(calibratedRed: 0.04, green: 0.1, blue: 0.1, alpha: 1))
 }
 
 func drawThermometer(size: CGFloat, origin: CGPoint) {

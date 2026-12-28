@@ -16,7 +16,9 @@
   <a href="#菜单栏">菜单栏</a>　·　<a href="#简约总览">简约总览</a>　·　<a href="#芯片温度">芯片温度</a>　·　<a href="#卡顿回看">卡顿回看</a>　·　<a href="#桌面组件">桌面组件</a>　·　<a href="#数据管理">数据管理</a>
 </p>
 
-从 [GitHub Releases](https://github.com/longxinzhang/ddq-cyber-thermometer/releases/latest) 下载 DMG，把「动动枪赛博体温计」拖入「应用程序」。已安装用户可在菜单中检查更新。以下介绍的是主分支功能，公开安装包的内容以对应版本发布说明为准。
+[下载 v0.9.0 通用版 DMG](https://github.com/longxinzhang/ddq-cyber-thermometer/releases/download/v0.9.0/DDQs-Cyber-Thermometer-0.9.0.dmg) · [查看更新说明](https://github.com/longxinzhang/ddq-cyber-thermometer/releases/tag/v0.9.0)
+
+首次安装请打开 DMG，将「动动枪赛博体温计」拖入「应用程序」。已安装 0.8.2 的用户可在顶栏菜单中选择「检查更新…」并点击「下载并安装」。本版采用本地临时签名，未经 Apple 公证。
 
 ## 菜单栏
 
